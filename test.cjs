@@ -7,7 +7,7 @@ function element(){
     append(b){this.children.push(b)},replaceChildren(){this.children=[]},
     getBoundingClientRect:()=>({width:720,height:720,left:0,top:0}),
     setPointerCapture:noop,close:noop,showModal:noop}
-  const c=new Proxy({canvas:el},{get:(o,k)=>o[k]??noop})
+  const c=new Proxy({canvas:el,getImageData:()=>({data:new Uint8Array(720*720*4).fill(255)})},{get:(o,k)=>o[k]??noop})
   el.getContext=()=>c
   return el
 }
@@ -15,12 +15,17 @@ const elements=Object.fromEntries([...html.matchAll(/id="([^"]+)"/g)].map(m=>[m[
 const storage=new Map()
 let requests=0
 const sandbox={
-  assert,window:{},document:{getElementById:id=>elements[id],querySelector:element,createElement:element},
-  Image:class {},fetch:()=>Promise.reject(),clearInterval:noop,confirm:()=>true,
+  assert,window:{},document:{createElement:element,getElementById:id=>elements[id],querySelector:element,createElement:element},
+  Image:class {set src(value){assert.ok(value.startsWith('data:image/png;base64,'));this.naturalWidth=this.naturalHeight=1024;this.onload?.()}},fetch:()=>assert.fail('network access'),clearInterval:noop,confirm:()=>true,
   localStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)},
   requestAnimationFrame:()=>++requests,cancelAnimationFrame:noop
 }
-vm.runInNewContext(fs.readFileSync('board.js','utf8')+`
+sandbox.getRequests=()=>requests
+sandbox.fs=fs
+sandbox.performance=performance
+sandbox.console=console
+vm.runInNewContext(['art.js','catalog.js','tactics.js','board.js','benchmark.js'].map(file=>fs.readFileSync(file,'utf8')).join('\n')+`
+$('sight').checked=true
 assert.equal($('maps').children.length,14)
 assert.equal($('steps').children.length,10)
 choose(12);$('start').onclick()
@@ -40,12 +45,125 @@ tool('路线');live.onpointerdown(event(60,90))
 for(let i=0;i<500;i++)live.onpointermove(event(i,90))
 live.onpointerup(event(500,90))
 assert.equal(frames[1][1].p[1][0],440)
+assert.equal(raf,0);assert.equal(getRequests(),3)
 const data=JSON.parse(JSON.stringify(snapshot()))
 $('clear').onclick();assert.equal(frames[1].length,0)
 restore(data);assert.equal(frames[1].length,2)
 assert.throws(()=>restore({...data,map:13}))
 assert.throws(()=>restore({...data,custom:'https://example.org'}))
 assert.equal(frames[1].length,2)
+assert.equal(agents.length,30)
+assert.equal(Object.values(geography).flatMap(m=>m.points).length,300)
+$('labels').selectedIndex=1
+for(const a of agents){
+  assert.ok(a.pic.startsWith('data:image/png;base64,iVBOR'))
+  assert.equal(Object.keys(a.skills).join(''),'CQEX')
+}
+for(let i=0;i<maps.length;i++){
+  assert.ok(mapFile(i).startsWith('data:image/png;base64,iVBOR'))
+  choose(i)
+  for(const s of [0,1]){
+    flip(s)
+    const [x,y]=screen([140,360])
+    assert.equal(pos(event(x/2,y/2)).join(','),'140,360')
+    const spawn=geo().points.find(p=>p[0]==='攻方')
+    assert.equal(screen(spawn.slice(1))[1]>720,!s)
+  }
+}
+choose(0);flip(0)
+for(const a of agents){
+  tool('站位',a.name)
+  for(const k of 'CQEX'){
+    useSkill(k)
+    live.onpointerdown(event(60,60));live.onpointerup(event(140,140))
+    assert.equal(frames[0].at(-1).key,k)
+    assert.equal(frames[0].at(-1).hero,a.name)
+  }
+}
+assert.equal(frames[0].length,120)
+restore(JSON.parse(JSON.stringify(snapshot())))
+assert.equal(frames[0].length,120)
+const broken=JSON.parse(JSON.stringify(snapshot()))
+broken.frames[0][0].key='Z'
+assert.throws(()=>restore(broken))
+// Verify the map scale, orientation gestures, sight blockers and timeline.
+assert.equal(Object.keys(specs).length,51)
+assert.equal(Object.values(specs).filter(s=>s.r).length,45)
+assert.equal(frames[0].filter(o=>metric(o)).length,51)
+assert.equal(lookup('炼狱','E').r,4.15)
+assert.equal(lookup('奇乐','X').r,32.5)
+assert.equal(lookup('猎枭','Q').inner,1.5)
+assert.equal(lookup('铁臂','X').width,18)
+const solid=lookup('铁臂','E')
+assert.equal(stripSize(solid,9999)[1],56*geo().ppm)
+assert.equal(stripSize(solid,1)[1],8*geo().ppm)
+custom='data:image/png;base64,abc'
+assert.equal(lookup('炼狱','E'),null)
+custom=''
+frames=empty();reset()
+tool('站位','捷风')
+live.onpointerdown(event(100,100));live.onpointerup(event(100,100))
+live.onpointerdown({...event(100,100),shiftKey:true});live.onpointerup(event(180,100))
+assert.equal(frames[0][0].angle,0)
+useSkill('C')
+live.onpointerdown(event(50,50));live.onpointerup(event(90,90))
+assert.equal(frames[0][1].p.length,1)
+assert.equal(inMetric(frames[0][1],lookup('捷风','C'),180+3.35*geo().ppm,180),true)
+assert.equal(inMetric(frames[0][1],lookup('捷风','C'),180+5*geo().ppm,180),false)
+assert.equal(ray(100,100,0,500,[[250,100,40]]),110)
+mask[50*720+90]=1
+assert.ok(ray(100,100,0,500,[])<=82)
+mask=null
+$('duration').value=2;$('duration').onchange()
+$('undo').onclick();assert.equal(lengths[0],1.5)
+$('redo').onclick();assert.equal(lengths[0],2)
+$('copy').onclick()
+tool('移动')
+live.onpointerdown(event(100,100));live.onpointerup(event(300,100))
+assert.equal(frames[0][0].id,frames[1][0].id)
+assert.equal(sample(1).objects.find(o=>o.t==='站位').p[0][0],400)
+assert.equal(frames[0][0].p[0][0],200)
+assert.equal(sample(2.49).objects.length,2)
+assert.equal(sample(2.5).objects.length,1)
+const actor=frames[0][0]
+assert.ok(Math.abs(interpolate({...actor,angle:6.2},{...actor,angle:.1},.5).angle-2*Math.PI)<.01)
+const roundtrip=JSON.parse(JSON.stringify(snapshot()))
+restore(roundtrip)
+assert.equal(timeline().total,3.5)
+assert.equal(frames[0][0].angle,0)
+assert.throws(()=>restore({...roundtrip,lengths:[-1]}))
+$('play').onclick();advance(clock+1000)
+assert.ok(Math.abs(playhead-1)<.001)
+$('play').onclick();assert.equal(timer,null)
+$('scrub').value='2.25';$('scrub').oninput()
+assert.equal(step,1)
+$('rate').value=2
+$('play').onclick();advance(clock+1000);assert.equal(playhead,3.5)
+$('loop').checked=true
+$('play').onclick();advance(clock+2000);assert.equal(playhead,0)
+$('edit').onclick();assert.equal(playhead,null)
+assert.equal(live.style.pointerEvents,'')
+delete roundtrip.lengths
+for(const frame of roundtrip.frames)for(const item of frame){delete item.id;delete item.angle;delete item.metric}
+restore(roundtrip)
+assert.equal(timeline().total,3)
+assert.equal(sample(.75).objects.find(o=>o.t==='站位').p[0][0],400)
+frames[step]=[{t:'路线',p:[[100,100],[300,300]]}]
+assert.equal(hit([190,190]),0)
+assert.equal(hit([290,120]),-1)
+const samples=[]
+for(const n of [110,510,1010]){
+  frames[step]=synthetic(n-10)
+  const durations=[]
+  for(let j=0;j<1100;j++){
+    const start=performance.now()
+    hit([-100,-100])
+    if(j>=100)durations.push(performance.now()-start)
+  }
+  durations.sort((a,b)=>a-b)
+  samples.push([n,durations[499].toFixed(4),durations[949].toFixed(4)])
+}
+console.log('Hit-test miss: objects, median ms, P95 ms',samples)
 `,sandbox)
-assert.equal(requests,3)
-console.log('PASS: initialization, placement, independent steps, undo/redo, flip, drag coalescing, JSON round trip and validation')
+
+console.log('PASS: calibrated geometry, FOV, timed skills, interpolation, playback, legacy data, 13 maps, 30 agents, 120 abilities, 300 callouts, initialization, placement, independent steps, undo/redo, flip, drag coalescing, JSON round trip and validation')

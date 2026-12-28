@@ -15,7 +15,7 @@ const maps = [
  ['晶蚀之地','Corrode','1c18ab1f-420d-0d8b-71d0-77ad3c439115'],
  ['顶峰亭阁','Summit','756da597-416b-c0f2-f47b-afbdf28670bc']
 ]
-const url = i => 'https://media.valorant-api.com/maps/'+maps[i][2]+'/'
+const mapFile=i=>art.maps[maps[i][1].toLowerCase()]
 const tools = ['移动','站位','路线','画笔','烟雾','范围','文字','橡皮']
 const empty = () => Array.from({length:10},()=>[])
 let map=0, side=0, step=0, team=0, mode='移动', hero='', frames=empty()
@@ -39,6 +39,33 @@ function pair(a,b,i) {
   $(a).classList.toggle('active',!i)
   $(b).classList.toggle('active',!!i)
 }
+const geo=()=>geography[maps[map][1]]
+const turn=()=> (custom?0:geo().turn)+side*2
+function rotatePoint([x,y],n){
+  switch((n+4)%4){
+    case 1:return [S-y,x]
+    case 2:return [S-x,S-y]
+    case 3:return [y,S-x]
+    default:return [x,y]
+  }
+}
+function callouts(c,n){
+  if(custom||$('labels').selectedIndex===2)return
+  c.save()
+  c.scale(n/S,n/S)
+  c.textAlign='center'; c.textBaseline='middle'
+  c.lineWidth=7;c.lineJoin='round';c.strokeStyle='#14151ae6'
+  for(const [title,x,y,major] of geo().points){
+    if(!major&&($('labels').selectedIndex!==1||n<S))continue
+    const [u,v]=screen([x,y])
+    c.fillStyle=major?'#ffce98':'#f2f5ff'
+    c.font=major?'bold 40px system-ui':'26px system-ui'
+    const p=[title,Math.max(52,Math.min(S-52,u)),Math.max(24,Math.min(S-24,v)),major?98:126]
+    c.strokeText(...p);c.fillText(...p)
+  }
+  c.restore()
+}
+$('labels').onchange=background
 function background() {
   for(const id of ['preview','base']) {
     const c=ctx(id), n=c.canvas.width
@@ -46,7 +73,7 @@ function background() {
     c.save()
     c.translate(n/2,n/2)
     if(img?.naturalWidth) {
-      if(side)c.rotate(Math.PI)
+      c.rotate(turn()*Math.PI/2)
       const k=n/Math.max(img.naturalWidth,img.naturalHeight)
       const w=k*img.naturalWidth,h=k*img.naturalHeight
       c.drawImage(img,-w/2,-h/2,w,h)
@@ -59,14 +86,20 @@ function background() {
       c.fillText(img?.complete?'底图不可用 · 可导入本地图片':'加载底图中 · 可先编辑',0,n/15)
     }
     c.restore()
+    if(img?.naturalWidth)callouts(c,n)
   }
 }
 function fetchMap() {
   const next=img=new Image()
-  next.crossOrigin='anonymous'
-  next.onload=next.onerror=()=>{if(next===img)background()}
+  $('labels').disabled=!!custom
+  $('defaultMap').disabled=!custom
+  mask=null
+  next.onload=next.onerror=()=>{if(next===img){cacheMask(next);background();render()}}
+  $('depth').oninput()
+  if(mode==='技能'&&key&&selected)useSkill(key)
+  else if(mode==='技能')tool('移动')
   next.fetchPriority='high'
-  next.src=custom||url(map)+'displayicon.png'
+  next.src=custom||mapFile(map)
   background()
 }
 function labels(){
@@ -87,7 +120,7 @@ function choose(i){
 }
 maps.forEach(([name],i)=>{
   const b=button($('maps'),name,()=>choose(i))
-  b.style.setProperty('--pic','url('+url(i)+'listviewicon.png)')
+  b.style.setProperty('--pic','url('+mapFile(i)+')')
 })
 button($('maps'),'随机选图 ⤨',()=>choose((map+1+Math.floor(Math.random()*12))%13))
 function flip(value){
@@ -109,8 +142,36 @@ function setTeam(i){
 }
 $('red').onclick=()=>setTeam(0)
 $('green').onclick=()=>setTeam(1)
+let selected=null, key=''
+function setAgent(name){
+  selected=agents.find(a=>a.name===name)||null
+  $('skills').hidden=!selected
+  if(!selected)return
+  $('agentName').textContent=name+' · '+['决斗','先锋','控场','哨卫'][selected.role-3]
+  const box=$('buttons')
+  box.replaceChildren()
+  for(const [slot,[label,shape]] of Object.entries(selected.skills)){
+    const b=button(box,slot+' '+label,()=>useSkill(slot))
+    b.title=describe(lookup(name,slot))
+  }
+}
+function useSkill(slot){
+  if(!selected||!selected.skills[slot])return
+  tool('技能',selected.name)
+  key=slot
+  highlight('buttons','CQEX'.indexOf(slot))
+  const [label,shape]=selected.skills[key]
+  const spec=lookup(hero,key)
+  $('measure').textContent=describe(spec)
+  $('sizeBox').hidden=!!spec||!['烟','区'].includes(shape)
+  if(spec)return statusText(label+' · '+describe(spec)+(spec.r?' · 点击放置':' · 拖动定向'))
+  statusText(hero+' · '+label+'　'+({烟:'点击放烟或拖动调半径',区:'点击放置或拖动调整范围',点:'点击标记目标',线:'拖动绘制方向',墙:'拖动绘制作用线'})[shape]+' · 示意')
+}
 function tool(t,h=''){
-  mode=t;hero=h;highlight('tools',tools.indexOf(t))
+  key='';$('measure').textContent=''
+  if(h&&selected?.name!==h)setAgent(h)
+  highlight('buttons',-1);$('sizeBox').hidden=true
+  mode=t;hero=h;$('orient').classList.toggle('active',t==='朝向');highlight('tools',tools.indexOf(t))
   statusText(h?'点击地图放置 '+h:t+' · 中键拖动平移，滚轮缩放')
   roster()
 }
@@ -122,12 +183,18 @@ function write(key,value){
   try{localStorage.setItem('vb.'+key,JSON.stringify(value));return true}
   catch{alert('本地存储不可用或已满，请导出 JSON。');return false}
 }
-let agents=['捷风 雷兹 芮娜 夜露 霓虹 壹决 不死鸟','猎枭 铁臂 斯凯 K/O 盖可 黑梦','布史东 幽影 蝰蛇 星礈 海神 暮蝶','贤者 零 奇乐 钱包 钢锁 维斯'].flatMap((s,i)=>s.split(' ').map(name=>({name,role:i+3})))
+const agents=catalog.map(a=>({...a,pic:art.agents[a.en.toLowerCase().replace('/','-')]}))
+const skillMeta=o=>agents.find(a=>a.name===o.hero)?.skills[o.key]
 function roster(){
   const box=$('agents'), filter=$('role').selectedIndex, fav=read('fav')
+  const q=($('search').value||'').toLowerCase().trim()
+  const signature=JSON.stringify([filter,q,fav,hero,filter===1?frames[step].filter(o=>o.t==='站位').map(o=>o.hero):null])
+  if(signature===roster.last)return
+  roster.last=signature
   box.replaceChildren()
-  for(const {name,role,pic} of agents){
-    if(filter===1&&!frames[step].some(o=>o.hero===name)||filter===2&&!fav.includes(name)||filter>2&&role!==filter)continue
+  for(const {name,role,pic,en} of agents){
+    if(q&&!(name+' '+en).toLowerCase().includes(q))continue
+    if(filter===1&&!frames[step].some(o=>o.hero===name&&o.t==='站位')||filter===2&&!fav.includes(name)||filter>2&&role!==filter)continue
     const b=button(box,(fav.includes(name)?'★ ':'')+name,()=>tool('站位',name))
     b.classList.toggle('active',name===hero)
     b.title='点击后在地图放置，右键收藏'
@@ -139,21 +206,39 @@ function roster(){
     }
     if(pic)b.style.setProperty('--pic','url('+pic+')')
   }
-  if(!box.children.length)box.textContent=filter===2?'右键英雄加入偏爱':'当前步骤尚未放置英雄'
+  if(!box.children.length)box.textContent=q?'未找到英雄':filter===2?'右键英雄加入偏爱':'当前步骤尚未放置英雄'
 }
+$('search').oninput=roster
 $('role').onchange=roster
 $('agents').onwheel=e=>{if(e.deltaY){e.preventDefault();$('agents').scrollLeft+=e.deltaY}}
-async function loadAgents(){
-  try{
-    const response=await fetch('https://valorant-api.com/v1/agents?language=zh-CN&isPlayableCharacter=true')
-    const {data}=await response.json()
-    const roles=[/决斗|Duelist/i,/先锋|Initiator/i,/控场|Controller/i,/哨卫|Sentinel/i]
-    const list=data.filter(a=>a.role).map(a=>({name:a.displayName,pic:a.displayIcon,role:roles.findIndex(r=>r.test(a.role.displayName))+3}))
-    if(list.length){agents=list;roster();render()}
-  }catch{/* 离线时保留内置名单 */}
+function screen(p){return rotatePoint(p,turn())}
+function drawSkill(c,o,x,y,u,v){
+  const [label,shape]=skillMeta(o)
+  const d=Math.hypot(u-x,v-y)
+  const spec=metric(o)
+  if(spec)drawMetric(c,o,spec,x,y,u,v)
+  else if(shape==='烟'||shape==='区'){
+    c.arc(x,y,d||o.radius,0,Math.PI*2)
+    if(shape==='区')c.setLineDash([14,9])
+    c.lineWidth=5;c.stroke();c.setLineDash([])
+    c.globalAlpha=shape==='烟'?.52:.18;c.fill();c.globalAlpha=1
+  }else if(shape==='墙'||shape==='线'){
+    c.moveTo(x,y);c.lineTo(u,v)
+    if(shape==='墙')c.lineWidth=20
+    else{
+      const a=Math.atan2(v-y,u-x)
+      for(const offset of [-.52,.52]){
+        c.moveTo(u,v);c.lineTo(u-36*Math.cos(a+offset),v-36*Math.sin(a+offset))
+      }
+    }
+    c.stroke()
+  }
+  c.beginPath();c.arc(x,y,25,0,Math.PI*2);c.fill()
+  c.fillStyle='#121417';c.font='bold 30px system-ui';c.fillText(o.key,x,y)
+  c.fillStyle='#fff';c.strokeStyle='#141519';c.lineWidth=6;c.font='bold 23px system-ui'
+  const text=o.hero+' · '+label+(spec?.r?' '+spec.r+'m':'')
+  c.strokeText(text,x,y+43,200);c.fillText(text,x,y+43,200)
 }
-
-function screen([x,y]){return side?[S-x,S-y]:[x,y]}
 function draw(c,o){
   const [x,y]=screen(o.p[0]), [u,v]=screen(o.p.at(-1))
   c.save()
@@ -163,13 +248,14 @@ function draw(c,o){
   c.textAlign='center'; c.textBaseline='middle'
   c.font='bold 34px system-ui'
   c.beginPath()
-  if(o.t==='站位'){
+  if(o.t==='技能')drawSkill(c,o,x,y,u,v)
+  else if(o.t==='站位'){
+    direction(c,o,x,y)
     c.arc(x,y,42,0,Math.PI*2); c.fill()
     c.strokeStyle='#171719';c.lineWidth=4;c.stroke()
     const src=o.hero&&agents.find(a=>a.name===o.hero)?.pic
     if(src&&!portraits.has(src)){
       const pic=new Image()
-      pic.crossOrigin='anonymous'
       pic.onload=render
       portraits.set(src,pic);pic.src=src
     }
@@ -198,19 +284,21 @@ function draw(c,o){
   c.restore()
 }
 function render(){
-  const c=ctx('ink')
-  c.clearRect(0,0,S,S)
-  frames[step].forEach((o,i)=>{if(i!==drag?.index)draw(c,o)})
+  if(playhead!==null)return seek(playhead)
+  paint(drag?frames[step].filter((o,i)=>i!==drag.index):frames[step])
+  updateTime()
   highlight('steps',step)
   Array.from($('steps').children).forEach((b,i)=>b.classList.toggle('filled',!!frames[i].length))
   $('undo').disabled=!past.length
   $('redo').disabled=!future.length
   $('copy').disabled=step===9
 }
-function commit(next){
+function commit(next,times=lengths){
+  stop()
   if(drag)cancel()
   page=-1
-  past.push({step,frames})
+  past.push({step,frames,lengths})
+  lengths=times
   if(past.length>80)past.shift()
   frames=frames.slice(); frames[step]=next
   future=[];dirty=true;render();roster()
@@ -219,17 +307,13 @@ function travel(from,to){
   if(drag)cancel()
   stop()
   if(!from.length)return
-  to.push({step,frames})
+  to.push({step,frames,lengths})
   const last=from.pop()
-  frames=last.frames;step=last.step;dirty=true;render();roster()
+  frames=last.frames;lengths=last.lengths;step=last.step;dirty=true;render();roster()
 }
 $('undo').onclick=()=>travel(past,future)
 $('redo').onclick=()=>travel(future,past)
 $('clear').onclick=()=>{stop();commit([])}
-function stop(){
-  clearInterval(timer);timer=null;$('play').textContent='▶ 播放'
-  live.style.pointerEvents=''
-}
 function go(i){if(drag)cancel();step=i;render();roster()}
 frames.forEach((_,i)=>button($('steps'),i+1,()=>{stop();go(i)}))
 $('copy').onclick=()=>{
@@ -237,15 +321,7 @@ $('copy').onclick=()=>{
   if(frames[step+1].length&&!confirm('覆盖下一步？'))return
   step++;commit(frames[step-1])
 }
-$('play').onclick=()=>{
-  if(timer)return stop()
-  const order=frames.map((a,i)=>a.length?i:-1).filter(i=>i>=0)
-  if(!order.length)return statusText('请先添加站位或标注')
-  $('play').textContent='Ⅱ 暂停'
-  live.style.pointerEvents='none'
-  go(order.shift())
-  timer=setInterval(()=>order.length?go(order.shift()):stop(),1500)
-}
+bindTimeline()
 function zoom(n){
   scale=Math.max(1,Math.min(4,n))
   const limit=($('paper').offsetWidth||0)*(scale-1)/2
@@ -259,40 +335,70 @@ $('zoom').onclick=()=>zoom(1)
 live.onwheel=e=>{e.preventDefault();if(!drag)zoom(scale-Math.sign(e.deltaY)*.25)}
 function pos(e){
   const r=live.getBoundingClientRect()
-  return screen([(e.clientX-r.left)*S/r.width,(e.clientY-r.top)*S/r.height])
+  return rotatePoint([(e.clientX-r.left)*S/r.width,(e.clientY-r.top)*S/r.height],-turn())
 }
-function hit([x,y]){
+function hit([x,y],skipActors=false){
   return frames[step].findLastIndex(o=>{
-    const [a,b]=o.p[0],[u,v]=o.p.at(-1)
+    const [a,b]=o.p[0],[u,v]=o.p[o.p.length-1]
+    if(o.t==='路线'&&((x<a-24&&x<u-24)||(x>a+24&&x>u+24)||(y<b-24&&y<v-24)||(y>b+24&&y>v+24)))return false
+    if(o.t==='技能'){
+      const shape=skillMeta(o)[1]
+      if(Math.hypot(x-a,y-b)<30)return true
+      if(metric(o))return inMetric(o,metric(o),x,y)
+      if(['烟','区'].includes(shape))return Math.hypot(x-a,y-b)<(Math.hypot(u-a,v-b)||o.radius)+8
+    }
     if(o.t==='文字')return Math.abs(x-a)<Math.min(310,o.text.length*18)&&Math.abs(y-b)<32
     if(['范围','烟雾'].includes(o.t))return Math.hypot(x-a,y-b)<(Math.hypot(u-a,v-b)||78)+10
-    if(o.t==='站位')return Math.hypot(x-a,y-b)<46
-    return o.p.some(([m,n],i)=>{
-      const [j,k]=o.p[i+1]||[m,n], dx=j-m,dy=k-n
+    if(o.t==='站位')return !skipActors&&Math.hypot(x-a,y-b)<46
+    // Reject distant segments before projecting the cursor onto a line.
+    for(let i=0;i<o.p.length;i++){
+      const [m,n]=o.p[i], [j,k]=o.p[i+1]||o.p[i]
+      if((x<m-24&&x<j-24)||(x>m+24&&x>j+24)||
+         (y<n-24&&y<k-24)||(y>n+24&&y>k+24))continue
+      const dx=j-m,dy=k-n
       const t=Math.max(0,Math.min(1,((x-m)*dx+(y-n)*dy)/(dx*dx+dy*dy||1)))
-      return Math.hypot(x-m-t*dx,y-n-t*dy)<24
-    })
+      if((x-m-t*dx)**2+(y-n-t*dy)**2<576)return true
+    }
+    return false
   })
 }
 function preview(){
   raf=0
   const c=ctx('live')
   c.clearRect(0,0,S,S)
-  if(drag?.obj)draw(c,drag.obj)
+  if(drag?.obj){
+    if(drag.obj.t==='站位')drawSight(c,[...frames[step].filter(o=>o.t!=='站位'),drag.obj])
+    if(drag.obj.t==='技能')showCast(c,drag.obj)
+    draw(c,drag.obj)
+  }
 }
 live.onpointerdown=e=>{
   if(drag||e.button>1)return
-  const p=pos(e), index=hit(p)
-  if(e.button===1||mode==='移动'&&index<0){
+  if(playhead!==null)return
+  const p=pos(e), orient=e.shiftKey||mode==='朝向'
+  const actor=orient||mode==='移动'&&!e.altKey?frames[step].findLastIndex(o=>
+    o.t==='站位'&&Math.hypot(o.p[0][0]-p[0],o.p[0][1]-p[1])<46):-1
+  const index=orient||actor>=0?actor:mode==='移动'||mode==='橡皮'?hit(p,e.altKey):-1
+  if(orient){
+    if(index<0)return statusText('从棋子中心向目标方向拖动')
+    drag={index,orient:true,obj:frames[step][index]}
+    render()
+  }else if(e.button===1||mode==='移动'&&index<0){
     drag={pan:[e.clientX-pan[0],e.clientY-pan[1]]}
   }else if(mode==='橡皮'){
     if(index>=0)commit(frames[step].filter((_,i)=>i!==index))
     return
   }else if(mode==='移动'){
-    drag={index,start:p,obj:frames[step][index]}
+    const obj=frames[step][index]
+    if(obj.hero){setAgent(obj.hero);highlight('buttons',-1);$('sizeBox').hidden=true;if(colors.includes(obj.color))setTeam(colors.indexOf(obj.color))}
+    drag={index,start:p,obj}
     render()
   }else{
-    const obj={t:mode,p:[p],color:mode==='站位'?colors[team]:$('color').value,hero}
+    const obj={id:newId(),t:mode,p:[p],color:mode==='站位'?colors[team]:$('color').value,hero}
+    if(mode==='技能'){
+      obj.key=key;obj.team=colors[team];obj.metric=!!lookup(hero,key)
+      obj.radius=(Number($('radius').value)||5)*(custom?10:geo().ppm)
+    }
     if(mode==='文字'){
       obj.text=prompt('输入战术说明')?.trim().slice(0,80)
       if(obj.text)commit([...frames[step],obj])
@@ -311,13 +417,16 @@ live.onpointermove=e=>{
     zoom(scale);return
   }
   const p=pos(e), o=drag.obj
-  if(drag.start){
+  if(drag.orient){
+    const [x,y]=o.p[0]
+    if(Math.hypot(p[0]-x,p[1]-y)>4)drag.obj={...o,angle:Math.atan2(p[1]-y,p[0]-x)}
+  }else if(drag.start){
     const orig=frames[step][drag.index]
     drag.obj={...orig,p:orig.p.map(([x,y])=>[x+p[0]-drag.start[0],y+p[1]-drag.start[1]])}
   }else if(o.t==='画笔'){
     const [x,y]=o.p.at(-1)
     if(Math.hypot(x-p[0],y-p[1])>3)o.p.push(p)
-  }else if(o.t==='站位')o.p=[p]
+  }else if(o.t==='站位'||o.t==='技能'&&(metric(o)?.r||!metric(o)&&skillMeta(o)[1]==='点'))o.p=[p]
   else o.p[1]=p
   if(!raf)raf=requestAnimationFrame(preview)
 }
@@ -327,9 +436,18 @@ function cancel(){
 live.onpointerup=e=>{
   if(!drag||drag.id!==e.pointerId)return
   live.onpointermove(e)
-  const {obj,index}=drag
+  const {obj,index,orient}=drag
   cancel()
   if(!obj)return
+  if(orient){if(obj.angle===frames[step][index].angle)return}
+  else if(index!==undefined&&obj.p[0][0]===frames[step][index].p[0][0]&&obj.p[0][1]===frames[step][index].p[0][1])return
+  if(obj.t==='技能'&&index===undefined){
+    const [x,y]=obj.p[0],[u,v]=obj.p.at(-1)
+    if(Math.hypot(u-x,v-y)<8){
+      if(metric(obj)?.length||!metric(obj)&&['墙','线'].includes(skillMeta(obj)[1]))return statusText('请拖动绘制技能方向')
+      obj.p=[obj.p[0]]
+    }
+  }
   const a=frames[step].slice()
   a[index??a.length]=obj
   commit(a)
@@ -339,14 +457,15 @@ live.ondragover=e=>e.preventDefault()
 live.ondrop=e=>{
   e.preventDefault()
   const name=e.dataTransfer.getData('text/plain')
-  if(agents.some(a=>a.name===name))commit([...frames[step],{t:'站位',hero:name,color:colors[team],p:[pos(e)]}])
+  if(playhead!==null)return
+  if(agents.some(a=>a.name===name)){tool('移动');setAgent(name);commit([...frames[step],{id:newId(),t:'站位',hero:name,color:colors[team],p:[pos(e)]}])}
 }
 
 function reset(){
   page=-1
-  stop();past=[];future=[];step=0;dirty=false;zoom(1);cancel()
+  stop();lengths=defaults();past=[];future=[];step=0;dirty=false;zoom(1);cancel()
 }
-const snapshot=()=>({version:1,map,side,step,custom,frames})
+const snapshot=()=>({version:1,map,side,step,custom,frames,lengths})
 function save(book){
   stop()
   const label=prompt('名称',maps[map][0]+' · '+(step+1))?.trim()
@@ -364,11 +483,23 @@ function restore(d){
   if(d?.version!==1||!Number.isInteger(d.map)||!maps[d.map]||![0,1].includes(d.side)||
     !Number.isInteger(d.step)||d.step<0||d.step>=10||!Array.isArray(d.frames)||d.frames.length!==10||
     typeof d.custom!=='string'||(d.custom&&!/^data:image\/(png|jpeg|webp);base64,/.test(d.custom)))throw Error()
+  if(d.lengths!==undefined&&(!Array.isArray(d.lengths)||d.lengths.length!==10||
+      d.lengths.some(n=>!Number.isFinite(n)||n<.25||n>90)))throw Error()
   let count=0
   for(const a of d.frames){
     if(!Array.isArray(a)||a.length>2000)throw Error()
+    const ids=new Set()
     for(const o of a){
-      if(!tools.slice(1,-1).includes(o.t)||!/^#[0-9a-f]{6}$/i.test(o.color)||
+      if(o.angle!==undefined&&!Number.isFinite(o.angle))throw Error()
+      if(o.id!==undefined){
+        if(typeof o.id!=='string'||!o.id||o.id.length>100||ids.has(o.id))throw Error()
+        ids.add(o.id)
+      }
+      if(o.metric!==undefined&&typeof o.metric!=='boolean')throw Error()
+      if(o.t==='技能'){
+        if(!/^[CQEX]$/.test(o.key)||!skillMeta(o)||!Number.isFinite(o.radius)||o.radius<=0||o.radius>500)throw Error()
+      }else if(!tools.slice(1,-1).includes(o.t))throw Error()
+      if(!/^#[0-9a-f]{6}$/i.test(o.color)||
         typeof o.hero!=='string'||o.hero.length>80||o.t==='文字'&&(typeof o.text!=='string'||o.text.length>80)||
         !Array.isArray(o.p)||!o.p.length||(count+=o.p.length)>200000||
         !o.p.every(p=>Array.isArray(p)&&p.length===2&&p.every(n=>Number.isFinite(n)&&Math.abs(n)<100000)))throw Error()
@@ -377,7 +508,8 @@ function restore(d){
   if(dirty&&!confirm('放弃当前未保存的修改？'))return false
   reset()
   ;({map,side,step,custom,frames}=d)
-  setTeam(side);fetchMap();openEditor();tool('移动');dialog.close()
+  lengths=d.lengths??defaults()
+  setAgent('');setTeam(side);fetchMap();openEditor();tool('移动');dialog.close()
   return true
 }
 let page=-1
@@ -411,10 +543,11 @@ $('library').onclick=$('saves').onclick=()=>browse('library')
 $('close').onclick=()=>dialog.close()
 $('help').onclick=()=>{
   show('使用说明')
-  $('list').textContent='选地图和视角后开始推演。底图加载失败时可导入本地图片。\n拖动英雄上图，或点击英雄再点地图。右键英雄收藏。\n移动工具可拖动标注。滚轮缩放，中键平移，点击百分比复位。\n复制到下一步后调整站位，播放会跳过空步骤。\nCtrl + Z 撤销，Ctrl + Y 重做。讲解册打开后用方向键翻页。\n本机保存受浏览器容量限制，重要战术请导出 JSON 备份。'
+  $('list').textContent='选英雄后按 C / Q / E / X。标有米数的技能按内置地图比例放置，圆形拖动改变落点，直线拖动定向。自定义图和未校准技能用示意。\n按住 Shift 拖动棋子或选朝向工具，视野近似遮挡，不含高低差。\n复制步骤再移动同一棋子。每步设置过渡秒数，最后一步停留。拖动时间轴预览，点击编辑本步返回。\n选地图和视角后开始推演。底图加载失败时可导入本地图片。\n拖动英雄上图，或点击英雄再点地图。右键英雄收藏。\n移动工具优先拖动棋子，按 Alt 可选下方标注。滚轮缩放，中键平移，点击百分比复位。\n复制到下一步后调整站位，播放会跳过空步骤。\nCtrl + Z 撤销，Ctrl + Y 重做。讲解册打开后用方向键翻页。\n本机保存受浏览器容量限制，重要战术请导出 JSON 备份。'
 }
 window.onkeydown=e=>{
-  if(dialog.open||$('editor').hidden||drag||e.target.tagName==='SELECT')return
+  if(dialog.open||$('editor').hidden||drag||['SELECT','INPUT'].includes(e.target.tagName)||e.isComposing)return
+  if(!e.ctrlKey&&!e.altKey&&!e.metaKey&&selected&&/^[cqex]$/i.test(e.key))useSkill(e.key.toUpperCase())
   if(e.ctrlKey&&['z','y'].includes(e.key)){e.preventDefault();$(e.key==='z'?'undo':'redo').click()}
   if(page>=0&&['ArrowLeft','ArrowRight'].includes(e.key))present(page+(e.key==='ArrowLeft'?-1:1))
 }
@@ -458,4 +591,10 @@ $('image').onchange=async e=>{
     custom=c.toDataURL('image/webp',.92);dirty=true;fetchMap()
   }catch{alert('无法读取图片')}
 }
-labels();setTeam(0);tool('移动');render();fetchMap();loadAgents()
+$('defaultMap').onclick=()=>{
+  if(!custom||!confirm('恢复内置地图并保留标注？请复核位置。'))return
+  custom='';dirty=true;fetchMap()
+}
+$('radius').oninput=()=>$('size').textContent=$('radius').value
+$('orient').onclick=()=>tool('朝向')
+labels();setTeam(0);tool('移动');render();fetchMap()
