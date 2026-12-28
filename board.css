@@ -1,0 +1,66 @@
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;color:#f6f1ed;background:radial-gradient(ellipse at 15% 30%,#271e19,transparent 55%),#101113;min-height:100dvh;font:15px system-ui,"Microsoft Yahei",sans-serif}
+button,select,input,dialog{font:inherit;color:inherit;background:#29292d;border:1px solid #ffffff0d;border-radius:7px;padding:9px 12px;cursor:pointer}
+button:hover,select:hover{border-color:#ff9d7a}
+button:disabled{opacity:.4;cursor:default}
+.active,#maps .active{background-color:#60362e;color:#ffb398;border-color:#ff936c}
+.primary{background:linear-gradient(115deg,#ffb584,#ff785f);color:#291611;font-weight:650}
+header,.row,footer,#strip,#agents,.corner{display:flex;align-items:center;gap:8px}
+header{height:64px;border-bottom:1px solid #ffffff15;padding:0 3%;background:#131314}
+header button{background:none;border:0}
+#home{font:bold 19px system-ui;color:#ffa180}
+header div,.row>:first-child{flex:1}
+small,header span,#view{color:#b4aaa5;font-size:13px}
+#lobby{width:min(94%,1250px);margin:auto;padding:20px 0}
+h1{font-size:25px;border-left:6px solid coral;padding-left:14px}
+section{display:grid;grid-template-columns:1.66fr 1fr;gap:18px}
+article,aside,footer button,dialog{background:#1c1d20;border:1px solid #ffffff14;border-radius:16px;padding:20px}
+article,#stage{position:relative;background-color:#141517;background-image:linear-gradient(#ffffff06 1px,transparent 1px),linear-gradient(90deg,#ffffff06 1px,transparent 1px);background-size:32px 32px;overflow:hidden}
+article{display:flex;justify-content:space-between;flex-direction:column}
+article .row{z-index:1}
+#preview,#paper{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);aspect-ratio:1;object-fit:contain}
+#preview{height:78%;max-width:95%}
+#code{color:#ffa788;letter-spacing:2px}
+#name{display:block;font-size:26px}
+#start{padding:15px 24px}
+#maps,#tools,#steps,#files{display:grid;grid-template-columns:repeat(2,1fr);gap:7px;margin:12px 0}
+#maps{margin:18px 0 0}
+#maps button{height:clamp(44px,6.3vh,68px);background:linear-gradient(95deg,#111218ec,#14151830),var(--pic,linear-gradient(130deg,#292831,#534b48)) center/cover;text-align:left;text-shadow:0 1px 4px black}
+#maps .active:after{content:'✓';float:right}
+footer{margin-top:16px;gap:16px}
+footer button{flex:1;text-align:left;font-size:17px}
+footer small{display:block;margin-top:5px}
+#editor{display:grid;height:calc(100dvh - 64px);grid-template-columns:250px 1fr;grid-template-rows:minmax(0,1fr) 96px}
+#editor aside{overflow:auto;border-radius:0;background:#201c1c;padding:14px}
+#editor button{padding:8px;font-size:14px}
+#steps{grid-template-columns:repeat(5,1fr)}
+#editor .row{margin:10px 0}
+#editor .row button{flex:1;white-space:nowrap}
+#editor #copy{flex:2}
+#color{padding:2px;height:36px;width:36px}
+#green.active{background:#22463e;color:#69efc2;border-color:#69efc2}
+h3{margin:18px 0 6px}
+#stage{container-type:size}
+#paper{width:min(98cqw,98cqh);transform-origin:center}
+#paper canvas{position:absolute;width:100%;height:100%;touch-action:none;cursor:crosshair}
+.corner,#add,#status{position:absolute;bottom:12px;right:14px}
+.corner{top:10px;bottom:auto;left:12px;right:auto}
+#status{left:12px;right:115px;pointer-events:none;text-shadow:1px 1px 3px black}
+#strip{grid-column:1/-1;background:#19191b;min-width:0;padding:0 12px}
+#agents{overflow:auto;scrollbar-width:thin;flex:1}
+#agents button{flex:none;width:78px;height:76px;display:flex;align-items:end;justify-content:center;background:linear-gradient(transparent,#141419),var(--pic,linear-gradient(145deg,#795746,#273748)) center/cover;text-shadow:0 1px 3px black}
+#agents .active{outline:2px solid coral;outline-offset:-3px}
+dialog{width:min(550px,94%);cursor:auto}
+dialog::backdrop{background:#000a}
+#list{white-space:pre-line;line-height:2;margin-top:15px}
+#list .row{margin-top:6px}
+#list button{overflow-wrap:anywhere}
+@media(max-width:800px){
+section{grid-template-columns:1fr}article{height:380px}header span,footer small{display:none}
+header{padding:0;gap:0}header button,#home,footer button{font-size:13px;padding:6px}
+#editor{grid-template-columns:1fr;grid-template-rows:minmax(240px,1fr) 90px 30vh}
+#stage{grid-row:1}#strip{grid-row:2}#editor aside{grid-row:3}
+#tools{grid-template-columns:repeat(4,1fr)}#status{font-size:11px}
+}
+#steps .filled{box-shadow:inset 0 -3px #ff9874}
