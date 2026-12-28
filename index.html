@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ValorantBoard · 无畏契约战术板</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0d141c;color:#edf3f7;font:15px system-ui,sans-serif}
+main{max-width:1100px;margin:auto;padding:24px}
+header,nav,footer{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header,footer{justify-content:space-between}
+h1{font-size:21px;border-left:6px solid #ff586b;padding-left:12px}
+nav{margin:14px 0}
+button,label{display:inline-block;background:#1c2936;color:inherit;border:1px solid #344453;border-radius:6px;font:inherit;padding:9px 15px;cursor:pointer}
+button:hover,label:hover{border-color:white}
+button:disabled{opacity:.4;cursor:default}
+[aria-pressed=true],#save{background:var(--color,#edf3f7);color:#0d141c;font-weight:bold}
+#attack{--color:#ff6978}
+#defend{--color:#51e2c4}
+#undo{margin-left:auto}
+canvas{display:block;width:100%;border-radius:10px;outline:1px solid #344453;touch-action:none;cursor:crosshair}
+footer{color:#a4b5c5;font-size:14px;margin-top:16px}
+</style>
+<main>
+<header><h1>ValorantBoard / 无畏契约战术板</h1>
+<div><button id="openMap">导入底图</button>
+<input id="file" type="file" accept="image/png,image/jpeg,image/webp" hidden>
+<button id="save">导出 PNG</button></div></header>
+<nav aria-label="战术工具">
+<button id="attack" aria-pressed="true">进攻</button>
+<button id="defend" aria-pressed="false">防守</button>
+<button id="point" aria-pressed="true">站位</button>
+<button id="route" aria-pressed="false">路线</button>
+<button id="undo" disabled>撤销</button>
+<button id="clear" disabled>清空标注</button>
+</nav>
+<canvas width="1600" height="960" aria-label="战术画布"></canvas>
+<footer><span id="hint">点击画布标记站位</span><span>仅本地编辑 · 刷新前请导出</span></footer>
+</main>
+<script>
+const byId = id => document.getElementById(id)
+const board = document.querySelector('canvas')
+const ctx = board.getContext('2d')
+const {width:w, height:h} = board
+const historyItems = []
+let team = 'attack', mode = 'point', background = null, draft = null
+
+function select(ids, change) {
+  for (const id of ids) byId(id).onclick = () => {
+    for (const key of ids) byId(key).setAttribute('aria-pressed', String(key === id))
+    change(id)
+  }
+}
+select(['attack','defend'], id => team = id)
+select(['point','route'], id => {
+  mode = id
+  byId('hint').textContent = mode === 'point' ? '点击画布标记站位' : '从起点拖到终点绘制路线'
+})
+
+function draw(item) {
+  const {x,y,endX,endY,color,type} = item
+  ctx.save()
+  ctx.translate(x,y)
+  ctx.fillStyle = color
+  ctx.strokeStyle = '#09111a'
+  ctx.lineWidth = 5
+  ctx.beginPath()
+  if (type === 'point') {
+    ctx.arc(0,0,19,0,2*Math.PI)
+  } else {
+    const length = Math.hypot(endX-x,endY-y)
+    const head = Math.min(32,length/2)
+    ctx.rotate(Math.atan2(endY-y,endX-x))
+    ctx.moveTo(0,-5)
+    ctx.lineTo(length-head,-5)
+    ctx.lineTo(length-head,-head/1.6)
+    ctx.lineTo(length,0)
+    ctx.lineTo(length-head,head/1.6)
+    ctx.lineTo(length-head,5)
+    ctx.lineTo(0,5)
+    ctx.closePath()
+  }
+  ctx.lineJoin = 'round'
+  ctx.stroke()
+  ctx.fill()
+  ctx.restore()
+}
+
+function render() {
+  ctx.fillStyle = '#121f2b'
+  ctx.fillRect(0,0,w,h)
+  ctx.fillStyle = '#22313f'
+  for (let x=0;x<w;x+=64) ctx.fillRect(x,0,2,h)
+  for (let y=0;y<h;y+=64) ctx.fillRect(0,y,w,2)
+  if (background) {
+    const scale = Math.min(w/background.width,h/background.height)
+    const a = background.width*scale, b = background.height*scale
+    ctx.drawImage(background,(w-a)/2,(h-b)/2,a,b)
+  }
+  historyItems.forEach(draw)
+  if (draft) draw(draft)
+  byId('undo').disabled = byId('clear').disabled = !historyItems.length
+}
+
+function position(event) {
+  const box = board.getBoundingClientRect()
+  return {x:(event.clientX-box.left)*w/box.width, y:(event.clientY-box.top)*h/box.height}
+}
+board.onpointerdown = event => {
+  if (draft || event.button !== 0) return
+  board.setPointerCapture(event.pointerId)
+  const {x,y} = position(event)
+  const color = getComputedStyle(byId(team)).getPropertyValue('--color').trim()
+  draft = {x,y,endX:x,endY:y,color,type:mode,id:event.pointerId}
+  render()
+}
+board.onpointermove = event => {
+  if (draft?.id !== event.pointerId) return
+  const {x,y} = position(event)
+  draft.endX = x
+  draft.endY = y
+  render()
+}
+board.onpointerup = event => {
+  if (draft?.id !== event.pointerId) return
+  board.onpointermove(event)
+  if (draft.type === 'point' || Math.hypot(draft.endX-draft.x,draft.endY-draft.y)>16)
+    historyItems.push(draft)
+  draft = null
+  render()
+}
+board.onlostpointercapture = event => {
+  if (draft?.id === event.pointerId) {
+    draft = null
+    render()
+  }
+}
+byId('undo').onclick = () => { historyItems.pop(); render() }
+byId('clear').onclick = () => {
+  if (confirm('清空所有标注？底图将保留。')) {
+    historyItems.length = 0
+    render()
+  }
+}
+const file = byId('file')
+byId('openMap').onclick = () => file.click()
+file.onchange = async () => {
+  const image = file.files[0]
+  if (!image) return
+  file.value = ''
+  const url = URL.createObjectURL(image)
+  try {
+    const next = new Image()
+    next.src = url
+    await next.decode()
+    if (historyItems.length && !confirm('更换底图会清空标注，继续吗？')) return
+    background = next
+    historyItems.length = 0
+    render()
+  } catch {
+    alert('无法读取底图，请选择有效的 PNG、JPEG 或 WebP 图片。')
+  } finally {
+    URL.revokeObjectURL(url)
+  }
+}
+byId('save').onclick = () => {
+  const link = document.createElement('a')
+  link.download = 'ValorantBoard.png'
+  link.href = board.toDataURL('image/png')
+  link.click()
+}
+render()
+</script>
+</html>
