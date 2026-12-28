@@ -384,7 +384,16 @@ function preview(){
   const c=ctx('live')
   c.clearRect(0,0,S,S)
   if(drag?.obj){
-    if(drag.obj.t==='站位')drawSight(c,[...frames[step].filter(o=>o.t!=='站位'),drag.obj])
+    if(drag.obj.t==='站位'){
+      drawSight(c,[...frames[step].filter(o=>o.t!=='站位'),drag.obj])
+      if(drag.start&&$('movement').checked){
+        const original=frames[step][drag.index]
+        const prev=frames.slice(0,step).findLast(items=>items.length)
+        const id=original.id||[...tracks(frames[step])].find(([,o])=>o===original)?.[0]
+        const start=prev&&tracks(prev).get(id)
+        drawMovement(c,start||original,drag.obj,true)
+      }
+    }
     if(drag.obj.t==='技能')showCast(c,drag.obj)
     draw(c,drag.obj)
   }

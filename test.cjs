@@ -27,6 +27,7 @@ sandbox.performance=performance
 sandbox.console=console
 vm.runInNewContext(['art.js','catalog.js','tactics.js','editor.js','board.js','benchmark.js'].map(file=>fs.readFileSync(file,'utf8')).join('\n')+`
 $('sight').checked=true
+$('movement').checked=true
 assert.equal($('maps').children.length,14)
 assert.equal($('steps').children.length,10)
 choose(12);$('start').onclick()
@@ -127,6 +128,29 @@ assert.equal(frames[0][0].p[0][0],200)
 assert.equal(sample(2.49).objects.length,2)
 assert.equal(sample(2.5).objects.length,1)
 const actor=frames[0][0]
+{
+  const saved=frames,savedStep=step
+  const end=frames[1][0]
+  frames=empty();frames[0]=[actor];frames[3]=[end];step=0
+  assert.deepEqual(movementPairs(),[[actor,end,false]])
+  const ink=ctx('ink'),arcs=[]
+  ink.arc=(...args)=>arcs.push(args.slice(0,3))
+  seek(1)
+  assert.ok(arcs.some(([x,y,r])=>x===screen(end.p[0])[0]&&y===screen(end.p[0])[1]&&r===13))
+  arcs.length=0
+  $('movement').checked=false;$('movement').onchange()
+  assert.ok(!arcs.some(([, ,r])=>r===13))
+  ink.arc=noop;$('movement').checked=true;stop()
+  step=3
+  assert.deepEqual(movementPairs(),[[actor,end,true]])
+  frames[3]=[{...end,id:'replacement'}]
+  assert.equal(movementPairs().length,0)
+  frames[3]=[actor]
+  assert.equal(movementPairs().length,0)
+  frames[0]=[{...actor,id:undefined}];frames[3]=[{...end,id:undefined}]
+  assert.equal(movementPairs().length,1)
+  frames=saved;step=savedStep;render()
+}
 assert.ok(Math.abs(interpolate({...actor,angle:6.2},{...actor,angle:.1},.5).angle-2*Math.PI)<.01)
 const roundtrip=JSON.parse(JSON.stringify(snapshot()))
 restore(roundtrip)

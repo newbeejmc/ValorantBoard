@@ -33,7 +33,7 @@
 <input type="range" id="scrub" min="0" step="0.01" value="0" aria-label="推演时间">
 <div class="row compact"><label>本步 <input id="duration" type="number" min=".25" max="90" step=".25" value="1.5"> 秒</label><label><input type="checkbox" id="loop">循环</label></div>
 <div class="row"><button id="play">▶ 播放</button><button id="copy">复制到下一步</button></div>
-<button id="edit">编辑本步</button>
+<div class="row"><button id="edit">编辑本步</button><label title="虚线表示移动路径，圆环标记终点"><input type="checkbox" id="movement" checked> 位移路径与终点</label></div>
 <div class="row"><button id="orient" title="从棋子向外拖动，也可按住 Shift 拖动">↗ 朝向</button><label><input type="checkbox" id="sight" checked> 视野</label></div>
 <details><summary>视角与图标　<output id="viewInfo">103° · 35 m</output></summary>
 <label>英雄图标　<output id="heroScale">100%</output><input type="range" id="heroSize" min="16" max="42" value="24"></label>

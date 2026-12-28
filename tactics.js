@@ -207,11 +207,60 @@ function sample(time,plan=timeline()){
   for(const [id,a] of tracks(items))objects.push(interpolate(a,target.get(id),t))
   return {i,objects}
 }
+function movementPairs(){
+  const {entries}=timeline()
+  const j=entries.findIndex(e=>e.i===step)
+  if(j<0)return []
+  // The last step holds the arriving actors in place.
+  const from=entries[j+1]?j:j-1
+  if(from<0)return []
+  const targets=tracks(frames[entries[from+1].i]),pairs=[]
+  for(const [id,a] of tracks(frames[entries[from].i])){
+    const b=targets.get(id)
+    if(b&&(a.p[0][0]!==b.p[0][0]||a.p[0][1]!==b.p[0][1]))pairs.push([a,b,from!==j])
+  }
+  return pairs
+}
+function drawMovement(c,a,b,arrived){
+  const [x,y]=screen(a.p[0]),[u,v]=screen(b.p[0])
+  const distance=Math.hypot(u-x,v-y)
+  if(!distance)return
+  const r=arrived?heroRadius()+4:13
+  const dx=(u-x)/distance,dy=(v-y)/distance
+  const tipX=u-dx*r,tipY=v-dy*r
+  c.save()
+  c.lineCap='round'
+  for(const [color,width] of [['#101219',9],[a.color,5]]){
+    c.strokeStyle=color;c.lineWidth=width
+    if(distance>r){
+      c.setLineDash([15,12])
+      c.beginPath();c.moveTo(x,y)
+      c.lineTo(tipX,tipY);c.stroke()
+      c.setLineDash([])
+      if(distance>r+heroRadius()+22){
+        c.beginPath()
+        for(const side of [-9,9]){
+          c.moveTo(tipX,tipY)
+          c.lineTo(tipX-15*dx-side*dy,tipY-15*dy+side*dx)
+        }
+        c.stroke()
+      }
+    }
+    c.beginPath();c.arc(u,v,r,0,2*Math.PI);c.stroke()
+  }
+  c.restore()
+}
 function paint(objects){
   const c=ctx('ink')
   c.clearRect(0,0,S,S)
   drawSight(c,objects)
   for(const o of objects)if(o.t!=='站位')draw(c,o)
+  if($('movement').checked){
+    const moving=drag?.start&&frames[step][drag.index]
+    for(const [a,b,arrived] of movementPairs()){
+      if(a!==moving&&b!==moving)drawMovement(c,a,b,arrived)
+    }
+  }
   for(const o of objects)if(o.t==='站位')draw(c,o)
 }
 function updateTime(){
@@ -261,6 +310,7 @@ function advance(now){
   timer=requestAnimationFrame(advance)
 }
 function bindTimeline(){
+  $('movement').onchange=render
   $('play').onclick=()=>{
     if(timer!=null)return pause()
     const {total}=timeline()
