@@ -16,13 +16,13 @@ const maps = [
  ['顶峰亭阁','Summit','756da597-416b-c0f2-f47b-afbdf28670bc']
 ]
 const mapFile=i=>art.maps[maps[i][1].toLowerCase()]
-const tools = ['移动','站位','路线','画笔','烟雾','范围','文字','橡皮']
+const tools = ['移动','站位','路线','画笔','烟雾','范围','文字','测距','安包','橡皮']
 const empty = () => Array.from({length:10},()=>[])
 let map=0, side=0, step=0, team=0, mode='移动', hero='', frames=empty()
 let past=[], future=[], drag=null, raf=0, timer, scale=1, pan=[0,0], custom='', img, dirty=false
 const colors=['#ff8569','#58ddbb'], portraits=new Map()
 const S=1440, live=$('live'), dialog=document.querySelector('dialog')
-for(const id of ['base','ink','live']) $(id).width=$(id).height=S
+for(const id of ['base','ink','live','selection']) $(id).width=$(id).height=S
 const ctx=id=>$(id).getContext('2d')
 const statusText=s=>$('status').textContent=s
 function button(parent,label,fn) {
@@ -77,6 +77,7 @@ function background() {
       const k=n/Math.max(img.naturalWidth,img.naturalHeight)
       const w=k*img.naturalWidth,h=k*img.naturalHeight
       c.drawImage(img,-w/2,-h/2,w,h)
+      if(id==='base'){c.translate(-S/2,-S/2);drawLayers(c)}
     } else {
       c.fillStyle='#ac9990'
       c.textAlign='center'
@@ -94,6 +95,7 @@ function fetchMap() {
   $('labels').disabled=!!custom
   $('defaultMap').disabled=!custom
   mask=null
+  layerControls()
   next.onload=next.onerror=()=>{if(next===img){cacheMask(next);background();render()}}
   $('depth').oninput()
   if(mode==='技能'&&key&&selected)useSkill(key)
@@ -103,7 +105,8 @@ function fetchMap() {
   background()
 }
 function labels(){
-  $('name').textContent=$('mapName').textContent=maps[map][0]
+  $('name').textContent=maps[map][0]
+  $('mapName').value=String(map)
   $('code').textContent=maps[map][1].toUpperCase()
   $('flip').textContent=side?'防守':'进攻'
   $('view').textContent='↑　'+$('flip').textContent+'方视角'
@@ -113,8 +116,12 @@ function labels(){
 function choose(i){
   if(drag)cancel()
   if(i!==map){
-    if(dirty&&!confirm('切换地图将丢弃未保存的编辑，继续吗？'))return
-    map=i; custom=''; frames=empty(); reset(); fetchMap()
+    if((dirty||custom||frames.some(a=>a.length))&&!confirm('切换地图将清空当前战术的全部步骤和标注，已保存的存档会保留。继续吗？')){
+      labels();return
+    }
+    stop();pick(null)
+    map=i;custom='';frames=empty();reset()
+    setAgent('');tool('移动');fetchMap();roster()
   }
   labels()
 }
@@ -168,11 +175,15 @@ function useSkill(slot){
   statusText(hero+' · '+label+'　'+({烟:'点击放烟或拖动调半径',区:'点击放置或拖动调整范围',点:'点击标记目标',线:'拖动绘制方向',墙:'拖动绘制作用线'})[shape]+' · 示意')
 }
 function tool(t,h=''){
+  const updatePlants=(t==='安包')!==(mode==='安包')
+  pick(null)
   key='';$('measure').textContent=''
   if(h&&selected?.name!==h)setAgent(h)
   highlight('buttons',-1);$('sizeBox').hidden=true
   mode=t;hero=h;$('orient').classList.toggle('active',t==='朝向');highlight('tools',tools.indexOf(t))
-  statusText(h?'点击地图放置 '+h:t+' · 中键拖动平移，滚轮缩放')
+  if(updatePlants)background()
+  const tips={安包:'点击金色安包区域标记 · 每步一个爆能器',测距:'在地图上拖动测量水平直线距离',移动:'点击选择 · Delete 删除 · Shift 拖动转向'}
+  statusText(tips[t]||(h?'点击地图放置 '+h:t+' · 中键拖动平移，滚轮缩放'))
   roster()
 }
 tools.forEach(t=>button($('tools'),t,()=>tool(t)))
@@ -248,11 +259,14 @@ function draw(c,o){
   c.textAlign='center'; c.textBaseline='middle'
   c.font='bold 34px system-ui'
   c.beginPath()
-  if(o.t==='技能')drawSkill(c,o,x,y,u,v)
+  if(o.t==='测距'){if(!custom)drawRuler(c,o,x,y,u,v)}
+  else if(o.t==='安包'){if(!custom)drawSpike(c,x,y)}
+  else if(o.t==='技能')drawSkill(c,o,x,y,u,v)
   else if(o.t==='站位'){
+    const radius=heroRadius(),inner=radius-3
     direction(c,o,x,y)
-    c.arc(x,y,42,0,Math.PI*2); c.fill()
-    c.strokeStyle='#171719';c.lineWidth=4;c.stroke()
+    c.beginPath();c.arc(x,y,radius,0,Math.PI*2);c.fill()
+    c.strokeStyle='#101219';c.lineWidth=2.5;c.stroke()
     const src=o.hero&&agents.find(a=>a.name===o.hero)?.pic
     if(src&&!portraits.has(src)){
       const pic=new Image()
@@ -261,10 +275,10 @@ function draw(c,o){
     }
     const pic=portraits.get(src)
     if(pic?.naturalWidth){
-      c.beginPath();c.arc(x,y,34,0,Math.PI*2);c.clip()
-      c.fillStyle='#282831';c.fill();c.drawImage(pic,x-34,y-34,68,68)
+      c.beginPath();c.arc(x,y,inner,0,Math.PI*2);c.clip()
+      c.fillStyle='#282831';c.fill();c.drawImage(pic,x-inner,y-inner,inner*2,inner*2)
     }else{
-      c.fillStyle='#151515';c.fillText(o.hero||'●',x,y,76)
+      c.fillStyle='#151515';c.font='bold '+radius+'px system-ui';c.fillText(o.hero||'●',x,y,inner*2)
     }
   }else if(o.t==='文字'){
     c.strokeStyle='#111';c.strokeText(o.text,x,y,600);c.fillText(o.text,x,y,600)
@@ -285,6 +299,7 @@ function draw(c,o){
 }
 function render(){
   if(playhead!==null)return seek(playhead)
+  pick(!drag&&frames[step].includes(picked)?picked:null)
   paint(drag?frames[step].filter((o,i)=>i!==drag.index):frames[step])
   updateTime()
   highlight('steps',step)
@@ -314,12 +329,12 @@ function travel(from,to){
 $('undo').onclick=()=>travel(past,future)
 $('redo').onclick=()=>travel(future,past)
 $('clear').onclick=()=>{stop();commit([])}
-function go(i){if(drag)cancel();step=i;render();roster()}
+function go(i){pick(null);if(drag)cancel();step=i;render();roster()}
 frames.forEach((_,i)=>button($('steps'),i+1,()=>{stop();go(i)}))
 $('copy').onclick=()=>{
   stop()
   if(frames[step+1].length&&!confirm('覆盖下一步？'))return
-  step++;commit(frames[step-1])
+  pick(null);step++;commit(frames[step-1])
 }
 bindTimeline()
 function zoom(n){
@@ -347,9 +362,11 @@ function hit([x,y],skipActors=false){
       if(metric(o))return inMetric(o,metric(o),x,y)
       if(['烟','区'].includes(shape))return Math.hypot(x-a,y-b)<(Math.hypot(u-a,v-b)||o.radius)+8
     }
+    if(custom&&['测距','安包'].includes(o.t))return false
+    if(o.t==='安包')return Math.hypot(x-a,y-b)<25
     if(o.t==='文字')return Math.abs(x-a)<Math.min(310,o.text.length*18)&&Math.abs(y-b)<32
     if(['范围','烟雾'].includes(o.t))return Math.hypot(x-a,y-b)<(Math.hypot(u-a,v-b)||78)+10
-    if(o.t==='站位')return !skipActors&&Math.hypot(x-a,y-b)<46
+    if(o.t==='站位')return !skipActors&&Math.hypot(x-a,y-b)<heroRadius()+4
     // Reject distant segments before projecting the cursor onto a line.
     for(let i=0;i<o.p.length;i++){
       const [m,n]=o.p[i], [j,k]=o.p[i+1]||o.p[i]
@@ -375,10 +392,12 @@ function preview(){
 live.onpointerdown=e=>{
   if(drag||e.button>1)return
   if(playhead!==null)return
+  live.focus?.({preventScroll:true});pick(null)
   const p=pos(e), orient=e.shiftKey||mode==='朝向'
   const actor=orient||mode==='移动'&&!e.altKey?frames[step].findLastIndex(o=>
-    o.t==='站位'&&Math.hypot(o.p[0][0]-p[0],o.p[0][1]-p[1])<46):-1
+    o.t==='站位'&&Math.hypot(o.p[0][0]-p[0],o.p[0][1]-p[1])<heroRadius()+4):-1
   const index=orient||actor>=0?actor:mode==='移动'||mode==='橡皮'?hit(p,e.altKey):-1
+  if(!orient&&mode==='安包'&&e.button===0&&!plantHint(p))return
   if(orient){
     if(index<0)return statusText('从棋子中心向目标方向拖动')
     drag={index,orient:true,obj:frames[step][index]}
@@ -401,7 +420,7 @@ live.onpointerdown=e=>{
     }
     if(mode==='文字'){
       obj.text=prompt('输入战术说明')?.trim().slice(0,80)
-      if(obj.text)commit([...frames[step],obj])
+      if(obj.text){commit([...frames[step],obj]);pick(obj)}
       return
     }
     drag={obj}
@@ -411,6 +430,7 @@ live.onpointerdown=e=>{
   preview()
 }
 live.onpointermove=e=>{
+  if(!drag&&mode==='安包'&&playhead===null)plantHint(pos(e))
   if(!drag||drag.id!==e.pointerId)return
   if(drag.pan){
     pan=[e.clientX-drag.pan[0],e.clientY-drag.pan[1]]
@@ -426,7 +446,8 @@ live.onpointermove=e=>{
   }else if(o.t==='画笔'){
     const [x,y]=o.p.at(-1)
     if(Math.hypot(x-p[0],y-p[1])>3)o.p.push(p)
-  }else if(o.t==='站位'||o.t==='技能'&&(metric(o)?.r||!metric(o)&&skillMeta(o)[1]==='点'))o.p=[p]
+  }else if(o.t==='安包'){o.p=[p];plantHint(p)}
+  else if(o.t==='站位'||o.t==='技能'&&(metric(o)?.r||!metric(o)&&skillMeta(o)[1]==='点'))o.p=[p]
   else o.p[1]=p
   if(!raf)raf=requestAnimationFrame(preview)
 }
@@ -440,7 +461,9 @@ live.onpointerup=e=>{
   cancel()
   if(!obj)return
   if(orient){if(obj.angle===frames[step][index].angle)return}
-  else if(index!==undefined&&obj.p[0][0]===frames[step][index].p[0][0]&&obj.p[0][1]===frames[step][index].p[0][1])return
+  else if(index!==undefined&&obj.p[0][0]===frames[step][index].p[0][0]&&obj.p[0][1]===frames[step][index].p[0][1])return pick(frames[step][index])
+  if(obj.t==='测距'&&(!obj.p[1]||metres(...obj.p)<.1))return statusText('请拖动至少 0.1 米')
+  if(obj.t==='安包'&&!plantHint(obj.p[0]))return
   if(obj.t==='技能'&&index===undefined){
     const [x,y]=obj.p[0],[u,v]=obj.p.at(-1)
     if(Math.hypot(u-x,v-y)<8){
@@ -449,8 +472,9 @@ live.onpointerup=e=>{
     }
   }
   const a=frames[step].slice()
-  a[index??a.length]=obj
-  commit(a)
+  const target=obj.t==='安包'?a.findIndex(o=>o.t==='安包'):index
+  a[target==null||target<0?a.length:target]=obj
+  commit(a);pick(obj)
 }
 live.onlostpointercapture=()=>{if(drag)cancel()}
 live.ondragover=e=>e.preventDefault()
@@ -462,7 +486,7 @@ live.ondrop=e=>{
 }
 
 function reset(){
-  page=-1
+  page=-1;pick(null)
   stop();lengths=defaults();past=[];future=[];step=0;dirty=false;zoom(1);cancel()
 }
 const snapshot=()=>({version:1,map,side,step,custom,frames,lengths})
@@ -490,6 +514,7 @@ function restore(d){
     if(!Array.isArray(a)||a.length>2000)throw Error()
     const ids=new Set()
     for(const o of a){
+      if(o.t==='测距'&&o.p?.length!==2||o.t==='安包'&&o.p?.length!==1)throw Error()
       if(o.angle!==undefined&&!Number.isFinite(o.angle))throw Error()
       if(o.id!==undefined){
         if(typeof o.id!=='string'||!o.id||o.id.length>100||ids.has(o.id))throw Error()
@@ -543,10 +568,12 @@ $('library').onclick=$('saves').onclick=()=>browse('library')
 $('close').onclick=()=>dialog.close()
 $('help').onclick=()=>{
   show('使用说明')
-  $('list').textContent='选英雄后按 C / Q / E / X。标有米数的技能按内置地图比例放置，圆形拖动改变落点，直线拖动定向。自定义图和未校准技能用示意。\n按住 Shift 拖动棋子或选朝向工具，视野近似遮挡，不含高低差。\n复制步骤再移动同一棋子。每步设置过渡秒数，最后一步停留。拖动时间轴预览，点击编辑本步返回。\n选地图和视角后开始推演。底图加载失败时可导入本地图片。\n拖动英雄上图，或点击英雄再点地图。右键英雄收藏。\n移动工具优先拖动棋子，按 Alt 可选下方标注。滚轮缩放，中键平移，点击百分比复位。\n复制到下一步后调整站位，播放会跳过空步骤。\nCtrl + Z 撤销，Ctrl + Y 重做。讲解册打开后用方向键翻页。\n本机保存受浏览器容量限制，重要战术请导出 JSON 备份。'
+  $('list').textContent='编辑器左上角可直接切图。移动工具点选后按 Delete 删除，Esc 取消选择。测距工具拖出直线，安包工具点击金色区域。自定义底图不提供测距、安包与屏障。\n选英雄后按 C / Q / E / X。标有米数的技能按内置地图比例放置，圆形拖动改变落点，直线拖动定向。自定义图和未校准技能用示意。\n按住 Shift 拖动棋子或选朝向工具，视野近似遮挡，不含高低差。\n复制步骤再移动同一棋子。每步设置过渡秒数，最后一步停留。拖动时间轴预览，点击编辑本步返回。\n选地图和视角后开始推演。底图加载失败时可导入本地图片。\n拖动英雄上图，或点击英雄再点地图。右键英雄收藏。\n移动工具优先拖动棋子，按 Alt 可选下方标注。滚轮缩放，中键平移，点击百分比复位。\n复制到下一步后调整站位，播放会跳过空步骤。\nCtrl + Z 撤销，Ctrl + Y 重做。讲解册打开后用方向键翻页。\n本机保存受浏览器容量限制，重要战术请导出 JSON 备份。'
 }
 window.onkeydown=e=>{
   if(dialog.open||$('editor').hidden||drag||['SELECT','INPUT'].includes(e.target.tagName)||e.isComposing)return
+  if(e.key==='Escape'){pick(null);return}
+  if(e.key==='Delete'&&picked&&!e.repeat){e.preventDefault();removePicked();return}
   if(!e.ctrlKey&&!e.altKey&&!e.metaKey&&selected&&/^[cqex]$/i.test(e.key))useSkill(e.key.toUpperCase())
   if(e.ctrlKey&&['z','y'].includes(e.key)){e.preventDefault();$(e.key==='z'?'undo':'redo').click()}
   if(page>=0&&['ArrowLeft','ArrowRight'].includes(e.key))present(page+(e.key==='ArrowLeft'?-1:1))
@@ -597,4 +624,4 @@ $('defaultMap').onclick=()=>{
 }
 $('radius').oninput=()=>$('size').textContent=$('radius').value
 $('orient').onclick=()=>tool('朝向')
-labels();setTeam(0);tool('移动');render();fetchMap()
+bindEditor();labels();setTeam(0);tool('移动');render();fetchMap()

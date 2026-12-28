@@ -92,3 +92,12 @@ summary{cursor:pointer;color:#f4b18f}
 details label{display:block;margin-top:7px}
 aside input[type=checkbox]{accent-color:#ff936c}
 #editor aside{scrollbar-width:thin}
+
+#mapName{min-width:0;font-size:16px;font-weight:700;flex:1.6}
+#editor #flip{flex:0 0 68px}
+#paper #selection{pointer-events:none}
+#live:focus-visible{outline:2px solid #ffb080;outline-offset:-2px}
+.layers label{font-size:13px;display:flex;align-items:center;gap:3px;white-space:nowrap}
+#legend span:first-child{color:#ff8569}
+#legend span:nth-child(2){color:#58ddbb}
+#editor #remove{flex:0 0 auto;padding:5px 9px;font-size:12px}

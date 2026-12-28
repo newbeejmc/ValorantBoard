@@ -1,12 +1,14 @@
 // Bundle only PNGs from this project's local asset folders, so file:// exports remain origin-clean.
 const fs=require('node:fs')
-const art={}
+const {plantRows}=require('./radar.cjs')
+const art={zones:{}}
 for(const folder of ['maps','agents']){
   art[folder]={}
   for(const entry of fs.readdirSync('assets/'+folder).sort()){
     if(!/^[a-z-]+\.png$/.test(entry))continue
     const bytes=fs.readFileSync('assets/'+folder+'/'+entry)
     if(bytes.readUInt32BE(0)!==0x89504e47)throw Error(entry)
+    if(folder==='maps')art.zones[entry.slice(0,-4)]=plantRows(bytes)
     art[folder][entry.slice(0,-4)]='data:image/png;base64,'+bytes.toString('base64')
   }
 }

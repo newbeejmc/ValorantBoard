@@ -155,7 +155,7 @@ function drawSight(c,list){
   }
 }
 function direction(c,o,x,y){
-  c.save();c.translate(x,y);c.rotate(facing(o)+turn()*Math.PI/2)
+  c.save();c.translate(x,y);c.scale(heroRadius()/42,heroRadius()/42);c.rotate(facing(o)+turn()*Math.PI/2)
   c.beginPath();c.moveTo(66,0);c.lineTo(43,15);c.lineTo(43,-15);c.closePath()
   c.lineWidth=4;c.strokeStyle='#131416';c.stroke();c.fillStyle=o.color;c.fill();c.restore()
 }
@@ -237,6 +237,7 @@ function stop(){
   if(wasPreview){render();roster();statusText('已返回步骤 '+(step+1))}
 }
 function seek(t){
+  pick(null)
   if(drag)cancel()
   const plan=timeline()
   if(!plan.total)return

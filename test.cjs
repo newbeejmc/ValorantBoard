@@ -21,10 +21,11 @@ const sandbox={
   requestAnimationFrame:()=>++requests,cancelAnimationFrame:noop
 }
 sandbox.getRequests=()=>requests
+sandbox.noop=noop
 sandbox.fs=fs
 sandbox.performance=performance
 sandbox.console=console
-vm.runInNewContext(['art.js','catalog.js','tactics.js','board.js','benchmark.js'].map(file=>fs.readFileSync(file,'utf8')).join('\n')+`
+vm.runInNewContext(['art.js','catalog.js','tactics.js','editor.js','board.js','benchmark.js'].map(file=>fs.readFileSync(file,'utf8')).join('\n')+`
 $('sight').checked=true
 assert.equal($('maps').children.length,14)
 assert.equal($('steps').children.length,10)
@@ -151,6 +152,71 @@ assert.equal(sample(.75).objects.find(o=>o.t==='站位').p[0][0],400)
 frames[step]=[{t:'路线',p:[[100,100],[300,300]]}]
 assert.equal(hit([190,190]),0)
 assert.equal(hit([290,120]),-1)
+
+// Editor actions, including real plant masks generated from all bundled PNGs.
+assert.equal($('mapName').children.length,13)
+$('barriers').checked=true;$('plants').checked=true
+let siteCount=0
+for(let i=0;i<maps.length;i++){
+  choose(i)
+  const sites=new Map()
+  for(const [y,row] of Object.entries(art.zones[radarKey()])){
+    for(let j=0;j<row.length;j+=2){
+      const p=[(row[j]+.5)*S/1024,(Number(y)+.5)*S/1024]
+      sites.set(zoneAt(p),p)
+    }
+  }
+  const expected=geo().points.filter(a=>/^[ABC]$/.test(a[0])).map(a=>a[0]).sort()
+  assert.equal([...sites.keys()].sort().join(),expected.join())
+  siteCount+=sites.size
+  assert.equal(zoneAt([0,0]),'')
+  assert.equal(new Set(buyLines[maps[i][1]].map(a=>a[0])).size,2)
+  for(const view of [0,1]){
+    flip(view)
+    for(const [name,p] of sites){
+      const [x,y]=screen(p)
+      assert.equal(zoneAt(pos(event(x/2,y/2))),name)
+    }
+    assert.ok(Math.abs(metres(screen([0,0]),screen([geo().ppm*10,0]))-10)<.0001)
+  }
+}
+assert.equal(siteCount,28)
+choose(0);flip(0)
+tool('安包')
+live.onpointerdown(event(0,0));assert.equal(drag,null)
+const rowY=Object.keys(art.zones.bind)[20],rowX=art.zones.bind[rowY][0]
+const plant=event((rowX+.5)*720/1024,(Number(rowY)+.5)*720/1024)
+live.onpointerdown(plant);live.onpointerup(plant)
+assert.equal(frames[0][0].t,'安包')
+tool('测距')
+live.onpointerdown(event(100,100));live.onpointerup(event(200,100))
+assert.equal(picked.t,'测距')
+assert.equal(metres(...picked.p).toFixed(1),'23.5')
+restore(JSON.parse(JSON.stringify(snapshot())))
+tool('移动')
+live.onpointerdown(event(150,100));live.onpointerup(event(150,100))
+assert.equal(picked.t,'测距')
+const del={key:'Delete',target:{tagName:'CANVAS'},preventDefault:noop}
+window.onkeydown({...del,target:{tagName:'INPUT'}});assert.equal(frames[0].length,2)
+window.onkeydown(del);assert.equal(frames[0].length,1)
+$('undo').onclick();assert.equal(frames[0].length,2)
+$('redo').onclick();assert.equal(frames[0].length,1)
+$('copy').onclick();$('play').onclick()
+const accept=confirm
+confirm=()=>false
+$('mapName').value='1';$('mapName').onchange()
+assert.equal(map,0);assert.equal($('mapName').value,'0');assert.equal(frames[1].length,1)
+confirm=accept
+$('mapName').value='1';$('mapName').onchange()
+assert.equal(map,1);assert.equal(step,0);assert.equal(playhead,null)
+assert.equal(frames.flat().length,0);assert.equal(past.length+future.length,0)
+$('undo').onclick();assert.equal(frames.flat().length,0)
+$('heroSize').value='18';$('heroSize').oninput();assert.equal(heroRadius(),18)
+custom='data:image/png;base64,abc';layerControls()
+assert.equal(zoneAt([420,450]),'');assert.ok($('barriers').disabled)
+custom='';layerControls()
+console.log('PASS: 28 sites, barrier teams, map reset/cancel, selection, Delete, ruler, marker size')
+
 const samples=[]
 for(const n of [110,510,1010]){
   frames[step]=synthetic(n-10)

@@ -22,8 +22,10 @@
 </main>
 <main id="editor" hidden>
 <aside>
-<div class="row"><b id="mapName"></b><button id="flip"></button></div>
+<div class="row"><select id="mapName" aria-label="选择地图" title="切换地图并清空当前战术"></select><button id="flip"></button></div>
 <select id="labels" aria-label="地图标注"><option>包点与出生点</option><option>全部点位</option><option>隐藏点位</option></select>
+<div class="row layers"><label><input type="checkbox" id="plants">安包区</label><label><input type="checkbox" id="barriers">经济阶段屏障</label></div>
+<small id="legend" hidden><span>进攻</span> · <span>防守</span>　位置为<span id="precision"></span></small>
 <div id="skills" hidden><b id="agentName"></b><div id="buttons"></div>
 <small id="measure"></small><label id="sizeBox" hidden>示意半径 <output id="size">5</output> 格<input id="radius" type="range" min="1" max="30" value="5"></label></div>
 <h3>时间轴</h3><div id="steps"></div>
@@ -33,18 +35,19 @@
 <div class="row"><button id="play">▶ 播放</button><button id="copy">复制到下一步</button></div>
 <button id="edit">编辑本步</button>
 <div class="row"><button id="orient" title="从棋子向外拖动，也可按住 Shift 拖动">↗ 朝向</button><label><input type="checkbox" id="sight" checked> 视野</label></div>
-<details><summary>视角设置　<output id="viewInfo">103° · 35 m</output></summary>
+<details><summary>视角与图标　<output id="viewInfo">103° · 35 m</output></summary>
+<label>英雄图标　<output id="heroScale">100%</output><input type="range" id="heroSize" min="16" max="42" value="24"></label>
 <label>水平视角<input type="range" id="fov" min="20" max="180" value="103"></label>
 <label>显示距离<input type="range" id="depth" min="5" max="80" value="35"></label>
 <small>按底图和烟雾近似遮挡，忽略高低差</small></details>
-<h3>工具</h3><div id="tools"></div>
+<div class="row"><b>工具</b><button id="remove" disabled>删除 · Del</button></div><div id="tools"></div>
 <div class="row"><button id="red">进攻</button><button id="green">防守</button><input id="color" type="color" value="#ff8569" aria-label="画笔颜色"></div>
 <div class="row"><button id="undo">撤销</button><button id="redo">重做</button><button id="clear">清本步</button></div>
 <h3>战术文件</h3>
 <div id="files"><button id="save">本机保存</button><button id="json">导出 JSON</button><button id="import">导入底图</button><button id="png">导出 PNG</button><button id="defaultMap">恢复内置地图</button></div>
 </aside>
 <div id="stage">
-<div id="paper"><canvas id="base"></canvas><canvas id="ink"></canvas><canvas id="live"></canvas></div>
+<div id="paper"><canvas id="base"></canvas><canvas id="ink"></canvas><canvas id="live" tabindex="0" aria-label="战术编辑画布"></canvas><canvas id="selection" aria-hidden="true"></canvas></div>
 <div class="corner"><button id="minus">−</button><button id="zoom">100%</button><button id="plus">＋</button></div>
 <button id="add" class="primary">＋ 存一页</button><small id="status" role="status"></small>
 </div>
@@ -56,6 +59,7 @@
 <script src="art.js"></script>
 <script src="catalog.js"></script>
 <script src="tactics.js"></script>
+<script src="editor.js"></script>
 <script src="board.js"></script>
 <script src="benchmark.js"></script>
 </html>

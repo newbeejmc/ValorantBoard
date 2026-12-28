@@ -9,7 +9,7 @@ let html=read('index.html')
   .replace(/<script src="([\w.]+)"><\/script>/g,(_,path)=>'<script>'+read(path)+'</script>')
 assert.doesNotMatch(html,/<(?:link|script|img)\b[^>]+(?:src|href)=|https?:\/\//i)
 const scripts=[...html.matchAll(/<script>([\s\S]*?)<\/script>/g)]
-assert.equal(scripts.length,5)
+assert.equal(scripts.length,6)
 new vm.Script(scripts.map(m=>m[1]).join('\n'))
 assert.equal((html.match(/data:image\/png;base64,/g)||[]).length,43)
 fs.writeFileSync('ValorantBoard.html',html)
