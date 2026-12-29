@@ -10,9 +10,9 @@
 ## 范围与限制
 
 - 内置地图以 1440 × 1440 绘图单位为基准。每米对应原图宽度 × 地图坐标倍率 × 100。按米标注的圆形通过拖动移动落点，矩形由拖动方向确定，铁臂 E 按距离在有效区间内伸缩。尺寸来自下表，包含条目中的近似值。迷核 X 从起点向拖动方向展开 60° 扇形，内置地图固定半径 40 m。旧版迷核 X 的两端点决定扇形朝向。自定义底图按拖动长度示意半径。
-- 视野在地图原始坐标内以 81 条射线检测底图透明区及烟雾圆。底图是二维雷达图，无法精确判断门、箱子、高低差、穿墙或特殊地形。烟内视野按完全遮挡近似。自定义地图没有墙体数据。
-- 每个技能从放置步骤开始计时。17 项有时长的效果在连续复制时累计时间，到期隐藏。编辑态保留标注。没有设定时长的技能按步骤显示，删除或不再复制后消失。没有计算投射飞行、启动前摇、持续伤害、寻路和碰撞。技能覆盖图不裁切墙体，侦测半径为上限。
-- 数据核对日期为 2026-12-28。横向视角参考 [103° 说明](https://www.esportstales.com/valorant/how-to-increase-fps-video-settings)。圆形列为作用半径，条形列为长 × 宽。空白项未建模。
+- 视野在地图原始坐标内以 81 条射线检测底图透明区、烟雾圆及可遮挡视线的技能墙。底图是二维雷达图，无法精确判断门、箱子、高低差、穿墙或特殊地形。烟内视野按完全遮挡近似。自定义地图没有墙体数据。
+- 每个技能从放置步骤开始计时。有时长的效果在连续复制时累计时间，到期隐藏。编辑态保留标注。没有设定时长的技能按步骤显示，删除或不再复制后消失。没有计算投射飞行、启动前摇、持续伤害、寻路和碰撞。技能覆盖图不裁切墙体，侦测半径为上限。
+- 数据核对日期为 2026-12-29。横向视角参考 [103° 说明](https://www.esportstales.com/valorant/how-to-increase-fps-video-settings)。圆形列为作用半径，条形列为长 × 宽。空白项未建模。
 
 | 技能 | 范围 | 施放距离 | 播放时长 | 参数来源 |
 | --- | --- | --- | --- | --- |
@@ -68,3 +68,44 @@
 | 铁臂C | 10 × 6 m | — | — | [Aftershock](https://wiki.playvalorant.com/en-us/Aftershock) |
 | 猎枭X | 66 × 3.52 m | — | — | [Hunter's Fury](https://wiki.playvalorant.com/en-us/Hunter%27s_Fury) |
 | 海神X | 34 × 21 m，起点前移 8 m | — | — | [Reckoning](https://wiki.playvalorant.com/en-us/Reckoning) |
+| 盖可E | 侦测上限45 m | — | — | [Dizzy](https://wiki.playvalorant.com/en-us/Dizzy) |
+| 盖可X | 扑击5 m | — | — | [Thrash](https://wiki.playvalorant.com/en-us/Thrash) |
+| 斯凯Q | 扑击3.5 m | — | — | [Trailblazer](https://wiki.playvalorant.com/en-us/Trailblazer) |
+| 禁灭C | 传送30 m | 20 m | — | [Crosscut](https://wiki.playvalorant.com/en-us/Crosscut) |
+| 雷兹C | 6，内圈2 m | — | — | [Boom Bot](https://wiki.playvalorant.com/en-us/Boom_Bot) |
+| 雷兹X | 7，内圈4 m | — | — | [Showstopper](https://wiki.playvalorant.com/en-us/Showstopper) |
+| 夜露E | 侦测4 m | — | — | [Gatecrash](https://wiki.playvalorant.com/en-us/Gatecrash) |
+| 黑梦X | 40×20 m | — | — | [Nightfall](https://wiki.playvalorant.com/en-us/Nightfall) |
+| 钛狐X | 32×12 m | 52.5 m | — | [Armageddon](https://wiki.playvalorant.com/en-us/Armageddon) |
+| 壹决X | 36×15 m | — | — | [Kill Contract](https://wiki.playvalorant.com/en-us/Kill_Contract) |
+| 幻棱X | 36×13.5，前移3 m | — | — | [Convergent Paths](https://wiki.playvalorant.com/en-us/Convergent_Paths) |
+| 幽影Q | 25×8.6 m | — | — | [Paranoia](https://wiki.playvalorant.com/en-us/Paranoia) |
+| 壹决Q | 34.875×6 m | — | — | [Undercut](https://wiki.playvalorant.com/en-us/Undercut) |
+| 钢锁Q | 9×8 m | — | — | [Sonic Sensor](https://wiki.playvalorant.com/en-us/Sonic_Sensor) |
+| 维斯Q | 1–12×1 m | 15 m | 6 s | [Shear](https://wiki.playvalorant.com/en-us/Shear) |
+| 奇乐E | 100°，半径示意 | 4.5 m | — | [Turret](https://wiki.playvalorant.com/en-us/Turret) |
+| 霓虹C | 前45、后1.5、间距3.5 m | — | 4 s | [Fast Lane](https://wiki.playvalorant.com/en-us/Fast_Lane) |
+| 星礈X | 全图直线 | — | 21 s | [Cosmic Divide](https://wiki.playvalorant.com/en-us/Cosmic_Divide) |
+| 不死鸟C | 1–21 m | — | 8 s | [Blaze](https://wiki.playvalorant.com/en-us/Blaze) |
+| 蝰蛇E | 60 m | — | — | [Toxic Screen](https://wiki.playvalorant.com/en-us/Toxic_Screen) |
+| 钢锁C | 四臂各10 m | — | 30 s | [Barrier Mesh](https://wiki.playvalorant.com/en-us/Barrier_Mesh) |
+| 零C | 最长15 m | 20 m | — | [Trapwire](https://wiki.playvalorant.com/en-us/Trapwire) |
+| 捷风E | 基础11 m | — | — | [Tailwind](https://wiki.playvalorant.com/en-us/Tailwind) |
+| 幽影C | 落点 | 15 m | — | [Shrouded Step](https://wiki.playvalorant.com/en-us/Shrouded_Step) |
+| 芮娜E | 位移示意 | — | 1.5 s | [Dismiss](https://wiki.playvalorant.com/en-us/Dismiss) |
+| 不死鸟X | 回归点 | — | 10 s | [Run It Back](https://wiki.playvalorant.com/en-us/Run_It_Back) |
+| 铁臂Q | 落点 | 35 m | — | [Flashpoint](https://wiki.playvalorant.com/en-us/Flashpoint) |
+| 零E | 落点 | 20 m | — | [Spycam](https://wiki.playvalorant.com/en-us/Spycam) |
+| 零X | 遗体 | 18 m | — | [Neural Theft](https://wiki.playvalorant.com/en-us/Neural_Theft) |
+| 维斯E | 落点 | 20 m | — | [Arc Rose](https://wiki.playvalorant.com/en-us/Arc_Rose) |
+| 贤者X | 遗体 | 12 m | — | [Resurrection](https://wiki.playvalorant.com/en-us/Resurrection) |
+| 芮娜C | 落点 | 10 m | 1.6 s | [Leer](https://wiki.playvalorant.com/en-us/Leer) |
+| 斯凯E | 按飞速估计36 m | — | 2 s | [Guiding Light](https://wiki.playvalorant.com/en-us/Guiding_Light) |
+| 遐思X | 轨迹示意 | — | 6 s | [Hush](https://wiki.playvalorant.com/en-us/Hush) |
+
+## 特殊操作
+
+- 霓虹 C 从站位拖向目标。白点为起点，菱形为通道尽头。双墙按中心射线遇到底图透明区截断，可能与游戏的立体碰撞不同。
+- 星礈 X 单击确定锚点，移动预览，再单击定向。也可以拖动一次完成。右键或 Esc 取消。
+- 不死鸟 C、海神 Q、斯凯 E、遐思 X 可点击后跟随鼠标，再次点击完成。实线为墙体，虚线为飞行路径。遐思 X 仅示意引导轨迹。雷兹 C/X、斯凯 Q、盖可 X 标注最终作用区域。
+- 颜色为人工选取的英雄代表色，阵营仍由棋子表示。技能提示中标明示意的项目不用于精确测距。闪光、治疗等图标表示作用点，不推算实际命中。自定义底图无真实比例。

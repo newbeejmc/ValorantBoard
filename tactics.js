@@ -58,16 +58,34 @@ strip('铁臂C','Aftershock',10,6)
 strip('猎枭X','Hunter%27s_Fury',66,3.52)
 strip('海神X','Reckoning',34,21,8)
 specs['迷核X']={source:'Bassquake',sector:60,reach:40}
+circle('盖可E','Dizzy',45,0,0,0,'侦测上限')
+circle('盖可X','Thrash',5,0,0,0,'扑击')
+circle('斯凯Q','Trailblazer',3.5,0,0,0,'扑击')
+circle('禁灭C','Crosscut',30,0,20,0,'传送')
+circle('雷兹C','Boom_Bot',6,2,0,0,'爆炸')
+circle('雷兹X','Showstopper',7,4)
+circle('夜露E','Gatecrash',4,0,0,0,'侦测')
+strip('黑梦X','Nightfall',40,20)
+strip('钛狐X','Armageddon',32,12)
+specs['钛狐X'].cast=52.5
+strip('壹决X','Kill_Contract',36,15)
+strip('幻棱X','Convergent_Paths',36,13.5,3)
+strip('幽影Q','Paranoia',25,8.6)
+strip('壹决Q','Undercut',34.875,6)
+strip('钢锁Q','Sonic_Sensor',9,8)
+strip('维斯Q','Shear',12,1,0,1)
+Object.assign(specs['维斯Q'],{cast:15,life:6})
+specs['奇乐E']={source:'Turret',sector:100,cast:4.5}
 const lookup=(hero,key)=>custom?null:specs[hero+key]
 function metric(o){
   if(o.t!=='技能')return null
   // Pre-sector saves contain the two endpoints of the former wall.
-  if(o.hero==='迷核'&&o.key==='X')return specs['迷核X']
+  if(specs[skillId(o)]?.sector)return specs[skillId(o)]
   return o.metric?lookup(o.hero,o.key):null
 }
 function describe(s){
   if(!s)return '示意 · 未校准'
-  if(s.sector)return s.sector+'° 扇形 · '+(custom?'拖动示意半径':'半径 '+s.reach+' m')
+  if(s.sector)return s.sector+'° 扇形 · '+(custom||!s.reach?'拖动示意半径'+(!custom&&s.cast?' · 施放 '+s.cast+' m':''):'半径 '+s.reach+' m')
   const size=s.r?(s.note||'')+'半径 '+s.r+' m'+(s.inner?' · 内圈 '+s.inner+' m':''):
     (s.min<s.length?s.min+'–':'')+s.length+' × '+s.width+' m'+(s.offset?' · 前移 '+s.offset+' m':'')
   return size+(s.cast?' · 施放 '+s.cast+' m':'')+(s.life?' · '+s.life+' s':'')
@@ -78,7 +96,7 @@ function stripSize(s,d){
 }
 function sectorGeometry(s,x,y,u,v){
   const axis=Math.atan2(v-y,u-x),half=s.sector*Math.PI/360
-  const radius=custom?Math.hypot(u-x,v-y):s.reach*geo().ppm
+  const radius=custom||!s.reach?Math.hypot(u-x,v-y):s.reach*geo().ppm
   return {axis,half,radius}
 }
 function drawSector(c,s,x,y,u,v){
@@ -89,7 +107,7 @@ function drawSector(c,s,x,y,u,v){
   c.beginPath();c.moveTo(0,0);c.arc(0,0,radius,-half,half);c.closePath()
   c.globalAlpha=.18;c.fill()
   c.globalAlpha=.85;c.lineWidth=4;c.stroke()
-  for(let i=1;i<=4;i++){
+  if(s.reach)for(let i=1;i<=4;i++){
     c.beginPath();c.arc(0,0,radius*i/4,-half,half)
     c.globalAlpha=.3+i*.16;c.lineWidth=3+i;c.stroke()
   }
@@ -110,7 +128,13 @@ function drawMetric(c,o,s,x,y,u,v){
     const [gap,len,width]=stripSize(s,Math.hypot(u-x,v-y))
     c.save();c.translate(x,y);c.rotate(Math.atan2(v-y,u-x))
     c.globalAlpha=.32;c.fillRect(gap,-width/2,len,width)
-    c.globalAlpha=1;c.strokeRect(gap,-width/2,len,width);c.restore()
+    c.globalAlpha=1;c.strokeRect(gap,-width/2,len,width)
+    const parts={'贤者C':4,'钛狐X':16}[skillId(o)]||1
+    for(let i=1;i<parts;i++){
+      const x=gap+len*i/parts
+      c.beginPath();c.moveTo(x,-width/2);c.lineTo(x,width/2);c.stroke()
+    }
+    c.restore()
   }
 }
 function inMetric(o,s,x,y){
@@ -128,15 +152,15 @@ function inMetric(o,s,x,y){
   return along>=gap&&along<=gap+len&&Math.abs((x-a)*(v-b)-(y-b)*(u-a))/d<=width/2+5
 }
 function showCast(c,o){
-  const s=metric(o)
-  if(!s?.cast)return
+  const s=metric(o)||(!custom&&special(o))
+  if(custom||!s?.cast)return
   const candidates=frames[step].filter(a=>a.t==='站位'&&a.hero===o.hero&&a.color===(o.team??o.color))
   if(candidates.length!==1)return
   const [x,y]=screen(candidates[0].p[0]),[u,v]=screen(o.p[0])
   const out=Math.hypot(x-u,y-v)>s.cast*geo().ppm
   c.save();c.beginPath();c.setLineDash([12,10]);c.lineWidth=4
   c.strokeStyle=out?'#ff4242':'#fff';c.arc(x,y,s.cast*geo().ppm,0,2*Math.PI);c.stroke();c.restore()
-  statusText((out?'超出施放距离 · ':'')+describe(s))
+  statusText((out?'超出施放距离 · ':'')+skillHint(o.hero,o.key))
 }
 
 // The alpha mask is an approximation of opaque map boundaries, in raw radar coordinates.
@@ -157,8 +181,14 @@ function cacheMask(image){
   for(let i=0;i<mask.length;i++)mask[i]=pixels[i*4+3]<100?1:0
 }
 const facing=o=>o.angle??((o.color===colors[1]?Math.PI/2:-Math.PI/2)-(custom?0:geo().turn)*Math.PI/2)
-function ray(x,y,angle,limit,smokes){
+function ray(x,y,angle,limit,smokes,walls=[]){
   const dx=Math.cos(angle),dy=Math.sin(angle)
+  for(const [[a,b],[u,v]] of walls){
+    const wx=u-a,wy=v-b,det=dx*wy-dy*wx
+    if(Math.abs(det)<1e-9)continue
+    const t=((a-x)*wy-(b-y)*wx)/det,h=((a-x)*dy-(b-y)*dx)/det
+    if(t>0&&t<limit&&h>=0&&h<=1)limit=t
+  }
   for(const [u,v,r] of smokes){
     const a=u-x,b=v-y,along=a*dx+b*dy,disc=r*r-(a*dy-b*dx)**2
     if(a*a+b*b<r*r)return 0
@@ -172,8 +202,11 @@ function ray(x,y,angle,limit,smokes){
 }
 function drawSight(c,list){
   if(!$('sight').checked)return
-  const smokes=[]
+  const smokes=[],walls=[]
   for(const o of list){
+    if(['霓虹C','海神Q','不死鸟C','星礈X','蝰蛇E','贤者C','维斯Q'].includes(skillId(o))){
+      for(const segment of skillSegments(o))walls.push(segment)
+    }
     if(o.t!=='烟雾'&&!(o.t==='技能'&&skillMeta(o)[1]==='烟'))continue
     const [x,y]=o.p[0],[u,v]=o.p.at(-1)
     smokes.push([x,y,metric(o)?.r*geo().ppm||Math.hypot(u-x,v-y)||o.radius||78])
@@ -185,7 +218,7 @@ function drawSight(c,list){
     const [x,y]=o.p[0]
     c.save();c.beginPath();c.moveTo(...screen([x,y]))
     for(let i=0;i<=80;i++){
-      const a=facing(o)+spread*(i/80-.5),d=ray(x,y,a,limit,smokes)
+      const a=facing(o)+spread*(i/80-.5),d=ray(x,y,a,limit,smokes,walls)
       c.lineTo(...screen([x+d*Math.cos(a),y+d*Math.sin(a)]))
     }
     c.closePath();c.fillStyle=o.color;c.globalAlpha=.21;c.fill()
@@ -236,7 +269,7 @@ function sample(time,plan=timeline()){
   const target=tracks(frames[entries[j+1]?.i]||[])
   const objects=items.filter(o=>{
     if(o.t==='站位')return false
-    const life=isTide(o)&&o.guided?15:metric(o)?.life
+    const life=special(o)?.life||metric(o)?.life
     if(!life||!o.id)return true
     let k=j
     while(k>0&&frames[entries[k-1].i].some(prev=>prev.id===o.id))k--
@@ -375,4 +408,91 @@ function bindTimeline(){
     $('viewInfo').textContent=$('fov').value+'° · '+$('depth').value+(custom?' 格':' m')
     render()
   }
+}
+
+// Shared raw coordinates for rendering, selection and sight occlusion.
+const skillId=o=>o?.t==='技能'?o.hero+o.key:''
+const specialSkills={
+  铁臂Q:{type:'point',tip:'穿墙闪光 · 施放 35 m',cast:35},
+  零E:{type:'point',tip:'摄像头 · 施放 20 m',cast:20},
+  零X:{type:'point',tip:'选择遗体 · 施放 18 m',cast:18},
+  维斯E:{type:'point',tip:'墙面闪光 · 施放 20 m',cast:20},
+  贤者X:{type:'point',tip:'选择队友遗体 · 施放 12 m',cast:12},
+  芮娜C:{type:'point',tip:'眼球 · 施放 10 m · 1.6 s',cast:10,life:1.6},
+  斯凯E:{type:'guide',max:36,life:2,flight:true},
+  遐思X:{type:'flight',life:6,tip:'鼠标引导 · 终点引爆 · 路径示意'},
+  霓虹C:{type:'lane',tip:'双墙间距 3.5 m · 向前最多 45 m · 4 s',life:4},
+  星礈X:{type:'divide',tip:'点击锚点，再点第二点确定全图分界线 · 21 s',life:21},
+  蝰蛇E:{type:'screen',tip:'直线毒幕 · 60 m'},
+  钢锁C:{type:'mesh',tip:'四向屏障 · 每臂 10 m · 30 s',life:30},
+  海神Q:{type:'guide',max:60,life:15},
+  不死鸟C:{type:'guide',max:21,life:8},
+  捷风E:{type:'dash',tip:'基础冲刺 11 m'},
+  零C:{type:'wire',tip:'绊线最长 15 m · 施放 20 m',cast:20},
+  幽影C:{type:'point',tip:'传送落点 · 施放 15 m',cast:15},
+  不死鸟X:{type:'point',tip:'回归点 · 10 s',life:10},
+  芮娜E:{type:'move',tip:'无敌位移 · 1.5 s',life:1.5}
+}
+const special=o=>specialSkills[skillId(o)]
+function skillHint(name,key){
+  const s=specialSkills[name+key]
+  if(!s)return describe(specs[name+key]?.sector?specs[name+key]:lookup(name,key))
+  if(s.max)return '鼠标引导 · 最长 '+s.max+(custom?' 格（示意）':' m')+' · '+s.life+' s'
+  return custom?s.tip.replaceAll(' m',' 格')+' · 示意':s.tip
+}
+function skillSegments(o){
+  const type=special(o)?.type
+  if(type==='guide'||skillId(o)==='贤者C'&&custom)
+    return o.p.slice(1).map((p,i)=>[o.p[i],p])
+  const [x,y]=o.p[0],[u,v]=o.p.at(-1),d=Math.hypot(u-x,v-y)
+  const k=custom?10:geo().ppm
+  if(type==='mesh')return [-1,1].map(sign=>[[x-7.071*k,y-sign*7.071*k],[x+7.071*k,y+sign*7.071*k]])
+  if(!d)return []
+  const dx=(u-x)/d,dy=(v-y)/d
+  const at=(along,side=0)=>[x+dx*along-dy*side,y+dy*along+dx*side]
+  if(type==='lane'){
+    const length=custom?d:ray(x,y,Math.atan2(dy,dx),45*k,[])
+    return [-1,1].map(sign=>[at(-1.5*k,sign*1.75*k),at(length,sign*1.75*k)])
+  }
+  if(type==='divide')return [[at(-S*2),at(S*2)]]
+  const length={screen:60*k,dash:11*k,wire:Math.min(d,15*k)}[type]
+  if(length)return [[o.p[0],at(custom?d:length)]]
+  const s=metric(o)
+  if(s?.length&&['贤者C','维斯Q'].includes(skillId(o)))return [[o.p[0],at(stripSize(s,d)[1])]]
+  return []
+}
+function drawnSegments(o){
+  return ['lane','divide','screen','mesh','wire','dash'].includes(special(o)?.type)
+}
+function onSegment([x,y],[[a,b],[u,v]],radius){
+  const dx=u-a,dy=v-b,t=Math.min(1,Math.max(0,((x-a)*dx+(y-b)*dy)/(dx*dx+dy*dy||1)))
+  return Math.hypot(x-a-t*dx,y-b-t*dy)<=radius
+}
+function drawSegments(c,o,x,y,u,v){
+  const type=special(o).type,segments=skillSegments(o),color=c.strokeStyle
+  c.save()
+  c.lineCap='butt'
+  for(const [a,b] of segments){
+    const [m,n]=screen(a),[j,h]=screen(b)
+    c.beginPath();c.moveTo(m,n);c.lineTo(j,h)
+    c.strokeStyle='#0e1424aa';c.lineWidth=type==='divide'?19:11;c.stroke()
+    c.strokeStyle=color;c.lineWidth=type==='divide'?15:type==='wire'?3:8;c.stroke()
+    if(type==='divide'){c.strokeStyle='#ebcbff';c.lineWidth=3;c.stroke()}
+    if(type==='screen'){
+      c.fillStyle='#d4ff85'
+      for(let i=0;i<=30;i++){
+        c.beginPath();c.arc(m+(j-m)*i/30,n+(h-n)*i/30,5,0,2*Math.PI);c.fill()
+      }
+    }
+  }
+  c.fillStyle='#fff';c.strokeStyle='#131725';c.lineWidth=2
+  c.beginPath();c.arc(x,y,8,0,2*Math.PI);c.fill();c.stroke()
+  if(segments.length&&type!=='mesh'){
+    const end=type==='divide'?[u,v]:type==='lane'?
+      screen(segments[0][1].map((q,i)=>(q+segments[1][1][i])/2)):screen(segments[0][1])
+    c.translate(...end);c.rotate(Math.PI/4)
+    c.fillStyle=type==='lane'?'#b84047':color;c.strokeStyle='#fff'
+    c.fillRect(-7,-7,14,14);c.strokeRect(-7,-7,14,14)
+  }
+  c.restore()
 }

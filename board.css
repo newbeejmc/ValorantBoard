@@ -102,3 +102,7 @@ aside input[type=checkbox]{accent-color:#ff936c}
 #legend span:first-child{color:#ff8569}
 #legend span:nth-child(2){color:#58ddbb}
 #editor #remove{flex:0 0 auto;padding:5px 9px;font-size:12px}
+
+#skills #agentName{color:var(--skill)}
+#editor #buttons button{border-bottom:2px solid var(--skill)}
+#editor #buttons button.active{background:var(--skill);color:#101218;border-color:var(--skill)}

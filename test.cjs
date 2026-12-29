@@ -82,6 +82,8 @@ for(const a of agents){
     live.onpointerdown(event(60,60));live.onpointerup(event(140,140))
     assert.equal(frames[0].at(-1).key,k)
     assert.equal(frames[0].at(-1).hero,a.name)
+    assert.equal(frames[0].at(-1).color,a.color)
+    assert.ok(a.skills[k][2])
   }
 }
 assert.equal(frames[0].length,120)
@@ -91,9 +93,9 @@ const broken=JSON.parse(JSON.stringify(snapshot()))
 broken.frames[0][0].key='Z'
 assert.throws(()=>restore(broken))
 // Verify the map scale, orientation gestures, sight blockers and timeline.
-assert.equal(Object.keys(specs).length,52)
-assert.equal(Object.values(specs).filter(s=>s.r).length,45)
-assert.equal(frames[0].filter(o=>metric(o)).length,52)
+assert.equal(Object.keys(specs).length,68)
+assert.equal(Object.values(specs).filter(s=>s.r).length,52)
+assert.equal(frames[0].filter(o=>metric(o)).length,68)
 assert.equal(lookup('炼狱','E').r,4.15)
 assert.equal(lookup('奇乐','X').r,32.5)
 assert.equal(lookup('猎枭','Q').inner,1.5)
@@ -385,6 +387,45 @@ assert.equal(sample(14.99).objects.length,2)
 assert.equal(sample(15).objects.length,0)
 console.log('PASS: guided High Tide on all maps, 60 m path limit, two casts, cancel, undo, save and expiry')
 
+assert.equal(new Set(agents.map(a=>a.color)).size,30)
+for(let i=0;i<maps.length;i++){
+  choose(i);flip(i%2);frames=empty();reset()
+  tool('站位','星礈');useSkill('X')
+  clickAt(360,360)
+  assert.ok(drag.anchor&&drag.following)
+  assert.equal(frames[0].length,0)
+  live.onpointermove(event(460,360));preview()
+  assert.equal(drag.obj.p.length,2)
+  clickAt(360,360);assert.ok(drag.following)
+  clickAt(460,360);assert.equal(drag,null)
+  const divide=frames[0][0]
+  assert.equal(divide.color,'#b36aff')
+  assert.equal(hit(pos(event(60,360))),0)
+  assert.equal(hit(pos(event(650,360))),0)
+  assert.equal(hit(pos(event(650,400))),-1)
+  clickAt(90,90);window.onkeydown({key:'Escape',preventDefault:noop})
+  assert.equal(drag,null);assert.equal(frames[0].length,1)
+  tool('站位','霓虹');useSkill('C')
+  live.onpointerdown(event(360,360));live.onpointerup(event(360,200))
+  const lane=frames[0][1],k=geo().ppm
+  const [[a,b],[d,e]]=skillSegments(lane)
+  const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1])/k
+  assert.ok(Math.abs(dist(a,d)-3.5)<1e-6&&Math.abs(dist(b,e)-3.5)<1e-6)
+  assert.ok(Math.abs(dist(a,b)-46.5)<1e-6)
+  assert.equal(hit(b),1)
+  const mid=[(a[0]+d[0]+b[0]+e[0])/4,(a[1]+d[1]+b[1]+e[1])/4]
+  const across=Math.atan2(d[1]-a[1],d[0]-a[0])
+  assert.ok(Math.abs(ray(...mid,across,100,[],skillSegments(lane))/k-1.75)<1e-6)
+  tool('站位','不死鸟');useSkill('C')
+  clickAt(160,160);live.onpointermove(event(180,160));clickAt(180,550)
+  assert.ok(Math.abs(wallLength(frames[0][2])-21)<1e-6)
+  restore(JSON.parse(JSON.stringify(snapshot())))
+  lengths[0]=30
+  assert.equal(sample(4).objects.length,2)
+  assert.equal(sample(8).objects.length,1)
+  assert.equal(sample(21).objects.length,0)
+}
+console.log('PASS: hero colors, two-click Divide, Fast Lane spacing, sight, Blaze and expiry on 13 maps')
 const samples=[]
 for(const n of [110,510,1010]){
   frames[step]=synthetic(n-10)
