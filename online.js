@@ -152,10 +152,32 @@
     if(confirm('切换将清空全员战术，继续？'))socket.emit('map',i)
     labels()
   }}
+  let presenting=false
+  function broadcast(){
+    if(!ready||role!=='host')return
+    presenting=playhead!==null
+    socket.emit('playback',{step,t:playhead,playing:timer!=null,loop:$('loop').checked,rate:Number($('rate').value)})
+  }
+  for(const id of ['play','edit','steps','rate','loop','scrub']){
+    $(id).addEventListener(id==='scrub'?'input':['rate','loop'].includes(id)?'change':'click',broadcast)
+  }
+  setInterval(()=>{if(presenting&&ready&&role==='host')broadcast()},1000)
+  socket.on('playback',data=>{
+    if(!session||role==='host')return
+    if(data.t===null){stop();go(data.step);return}
+    $('rate').value=String(data.rate);$('loop').checked=data.loop
+    if(timer!=null&&data.playing&&Math.abs(playhead-data.t)<.15)return
+    pause();seek(data.t)
+    if(data.playing&&playhead!==null){
+      clock=performance.now();timer=requestAnimationFrame(advance)
+      $('play').textContent='Ⅱ 暂停'
+    }
+  })
   function showMembers(list){
     if(!session)return
     role=list.find(m=>m.id===session.id)?.role
     if(role==='viewer'&&drag)cancel()
+    $('play').title=role==='host'?'同步全员播放':'仅本机预览'
     $('mapName').disabled=$('clear').disabled=role!=='host'
     $('endRoom').hidden=role!=='host'
     $('people').textContent='在线成员 '+list.filter(m=>m.online).length+' / 10'
@@ -178,7 +200,10 @@
       $('members').append(row)
     }
   }
-  function leave(reason){
+  function leave(reason,explicit=false){
+    if(explicit&&ready)socket.emit('leave')
+    sessionStorage.removeItem('vb.room')
+    presenting=false
     peers.clear();redrawPeers()
     clearInterval(renewal)
     collaboration=null;ready=false;$('mapName').disabled=$('clear').disabled=false
@@ -210,6 +235,7 @@
       }
       peers.clear();redrawPeers()
       session={name:request.name,code:result.code,id:result.id,token:result.token}
+      sessionStorage.setItem('vb.room',JSON.stringify(session))
       $('password').value=''
       $('roomTitle').textContent='房间 '+session.code
       $('roomBox').hidden=false;$('net').textContent='已连接'
@@ -231,8 +257,12 @@
     try{await navigator.clipboard.writeText(location.href);$('net').textContent='已复制本机邀请链接'}
     catch{prompt('复制本机邀请链接',location.href)}
   }
-  $('leaveRoom').onclick=()=>leave('已退出房间')
+  $('leaveRoom').onclick=()=>leave('已退出房间',true)
   $('endRoom').onclick=()=>{if(confirm('关闭房间并断开所有成员？'))socket.emit('manage',{action:'close'})}
+  if(performance.getEntriesByType('navigation')[0]?.type==='reload'){
+    const previous=JSON.parse(sessionStorage.getItem('vb.room')||'null')
+    if(previous?.code===$('roomCode').value){session=previous;socket.connect()}
+  }
   const home=$('home').onclick
-  $('home').onclick=()=>session?leave('已退出房间'):home()
+  $('home').onclick=()=>session?leave('已退出房间',true):home()
 })()

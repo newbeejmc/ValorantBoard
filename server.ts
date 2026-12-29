@@ -1,3 +1,4 @@
+import { DatabaseSync } from 'node:sqlite'
 import { createServer } from 'node:http'
 import { readFileSync } from 'node:fs'
 import { randomBytes, randomInt, scryptSync } from 'node:crypto'
@@ -98,10 +99,32 @@ const io=new Server(http,{maxHttpBufferSize:1000000,allowRequest(req,done){
   done(null,!origin||['http://127.0.0.1:','http://localhost:'].some(base=>origin===base+address().port))
 }})
 const members=(r:Room)=>Array.from(r.members.values(),m=>({id:m.id,name:m.name,role:m.role,online:!!m.socket}))
-function roster(r:Room){io.to(r.code).emit('members',members(r))}
+function roster(r:Room){persist(r);io.to(r.code).emit('members',members(r))}
 function state(r:Room){return {map:r.map,frames:r.frames,lengths:r.lengths,revision:r.revision}}
+// Only committed edits are persisted. Pointers, transient locks and previews stay in memory.
+const db=new DatabaseSync(process.env.BOARD_DB||'rooms.sqlite')
+db.exec('CREATE TABLE IF NOT EXISTS rooms (code TEXT PRIMARY KEY, saved INTEGER, body TEXT)')
+const write=db.prepare('INSERT OR REPLACE INTO rooms VALUES(?,?,?)')
+const drop=db.prepare('DELETE FROM rooms WHERE code=?')
+function persist(r:Room){
+  if(!rooms.has(r.code))return
+  const users=Array.from(r.members.values(),({id,name,token,role})=>({id,name,token,role}))
+  write.run(r.code,Date.now(),JSON.stringify({...state(r),password:r.password,users}))
+}
+const expiry=3600000
+db.prepare('DELETE FROM rooms WHERE saved<?').run(Date.now()-expiry)
+for(const row of db.prepare('SELECT * FROM rooms').all()){
+  const {users,...data}=JSON.parse(String(row.body))
+  const code=String(row.code)
+  rooms.set(code,{...data,code,emptySince:Number(row.saved),members:new Map(users.map((m:Member)=>[m.id,m]))})
+}
+function handoff(r:Room){
+  const next=Array.from(r.members.values()).find(x=>x.socket)
+  if(next&&!members(r).some(m=>m.role==='host'))next.role='host'
+  roster(r)
+}
 function closeRoom(r:Room){
-  rooms.delete(r.code)
+  rooms.delete(r.code);drop.run(r.code)
   io.to(r.code).emit('closed','房间已关闭')
   io.in(r.code).disconnectSockets(true)
 }
@@ -128,12 +151,19 @@ io.on('connection',socket=>{
       member=Array.from(r.members.values()).find(m=>m.token===data.token&&!m.socket)
       if(data.token&&!member)return fail('该身份已失效，请重新加入')
       if(!member&&hash(password,r.code)!==r.password)return fail('房间密码错误')
-      if(!member&&!Array.from(r.members.values()).some(m=>m.role==='host')&&!r.members.size)return fail('房间已过期，请重新创建')
+      if(!member&&!r.members.size)return fail('房间已过期，请重新创建')
       if(!member&&r.members.size>=10)return fail('房间已满')
     }
     if(!member)member={id:id(),name,token:id(),role:data.create?'host':'editor'}
     room=r;me=member;me.socket=socket
+    const wasEmpty=r.emptySince
     r.members.set(me.id,me);r.emptySince=0
+    if(wasEmpty)setTimeout(()=>{
+      if(!rooms.has(r.code)||r.emptySince)return
+      for(const m of r.members.values())if(!m.socket)r.members.delete(m.id)
+      handoff(r)
+    },30000).unref()
+    if(!members(r).some(m=>m.role==='host'))me.role='host'
     socket.join(r.code)
     ack({code:r.code,id:me.id,token:me.token,state:state(r),members:members(r)})
     roster(r)
@@ -154,6 +184,7 @@ io.on('connection',socket=>{
   socket.on('patch',(p,ack)=>{
     if(!room||!me||typeof ack!=='function')return
     if(!apply(room,me,p))return ack({error:'权限或对象状态已变化，已恢复房间数据',state:state(room)})
+    persist(room)
     socket.to(room.code).emit('patch',p)
     ack({revision:room.revision})
   })
@@ -161,7 +192,12 @@ io.on('connection',socket=>{
     if(!room||me?.role!=='host'||!Number.isInteger(i)||i<0||i>=13||i===room.map)return
     locks.delete(room)
     room.map=i;room.frames=Array.from({length:10},()=>[]);room.lengths=Array(10).fill(1.5)
-    room.revision++;io.to(room.code).emit('reset',state(room))
+    room.revision++;persist(room);io.to(room.code).emit('reset',state(room))
+  })
+  socket.on('playback',data=>{
+    if(!room||me?.role!=='host'||!data||!validStep(data.step)||![.25,.5,1,1.5,2].includes(data.rate))return
+    if(data.t!==null&&(!Number.isFinite(data.t)||data.t<0||data.t>900))return
+    socket.to(room.code).emit('playback',{step:data.step,t:data.t,playing:!!data.playing,rate:data.rate,loop:!!data.loop})
   })
   socket.on('manage',data=>{
     const r=room
@@ -179,6 +215,14 @@ io.on('connection',socket=>{
     }else if(['editor','viewer'].includes(data.action))target.role=data.action
     roster(r)
   })
+  socket.on('leave',()=>{
+    if(room&&me){
+      room.members.delete(me.id)
+      if(!room.members.size)closeRoom(room)
+      else handoff(room)
+    }
+    socket.disconnect(true)
+  })
   socket.on('disconnect',()=>{
     if(!room||!me)return
     const r=room,m=me
@@ -188,16 +232,16 @@ io.on('connection',socket=>{
     roster(r)
     setTimeout(()=>{
       if(m.socket||!r.members.has(m.id)||!rooms.has(r.code))return
+      if(!members(r).some(x=>x.online))return
       r.members.delete(m.id)
-      if(m.role==='host'){
-        const next=Array.from(r.members.values()).find(x=>x.socket)
-        if(next)next.role='host'
-      }
-      roster(r)
+      handoff(r)
     },30000).unref()
   })
 })
 setInterval(()=>{
-  for(const r of rooms.values())if(r.emptySince&&Date.now()-r.emptySince>3600000)closeRoom(r)
+  for(const r of rooms.values()){
+    if(r.emptySince&&Date.now()-r.emptySince>expiry)closeRoom(r)
+    else if(!r.emptySince)persist(r)
+  }
 },60000).unref()
 http.listen(port,host,()=>console.log('READY http://'+host+':'+address().port))

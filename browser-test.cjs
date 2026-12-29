@@ -57,6 +57,17 @@ async function main(){
   await b.context().setOffline(false)
   await b.waitForFunction(()=>frames[0].length===3&&document.getElementById('net').textContent==='已连接')
   console.log('PASS personal undo, redo, peer cursor and reconnect catch-up')
+  await a.click('#copy')
+  await b.waitForFunction(()=>frames[1].length===3)
+  await a.fill('#duration','4');await a.locator('#duration').blur()
+  await b.waitForFunction(()=>lengths[1]===4)
+  await a.click('#play')
+  await b.waitForFunction(()=>playhead>0&&timer!==null)
+  await a.click('#play');await b.waitForFunction(()=>timer===null&&playhead!==null)
+  await a.click('#edit');await b.waitForFunction(()=>playhead===null)
+  await b.reload();await b.waitForSelector('#roomBox')
+  await b.waitForFunction(()=>frames[1].length===3)
+  console.log('PASS shared timeline copy, duration, host play/pause, exit and refresh')
   assert.deepEqual(errors,[])
 }
 main().catch(err=>{console.error(err);process.exitCode=1}).finally(async()=>{

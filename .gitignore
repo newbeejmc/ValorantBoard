@@ -13,3 +13,6 @@ Thumbs.db
 assets/
 art.js
 ValorantBoard.html
+
+# Local rooms and session credentials
+rooms.sqlite*
