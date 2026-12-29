@@ -1,0 +1,10 @@
+#roomForm,#roomBox{background:#201e1e;border:1px solid #ffffff18;border-radius:12px;margin-bottom:14px;padding:12px}
+#roomForm{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+#roomForm input{width:144px;flex:1;min-width:115px;cursor:text}
+#roomForm b,#roomTitle,#net{color:#ffac87}
+#roomBox{background:#292527;padding:10px}
+#roomBox button,#roomBox select{padding:5px 8px;font-size:12px}
+#roomBox summary{cursor:pointer;margin:7px 0}
+#members .row{font-size:12px;margin:5px 0;overflow-wrap:anywhere}
+#roomBox>.row:last-child{margin-top:9px}
+#endRoom{color:#ff988a}
