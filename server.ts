@@ -138,6 +138,15 @@ io.on('connection',socket=>{
     ack({code:r.code,id:me.id,token:me.token,state:state(r),members:members(r)})
     roster(r)
   })
+  let lastMove=0
+  socket.on('presence',data=>{
+    if(!room||!me)return
+    if(!data)return socket.to(room.code).emit('presence',{id:me.id})
+    if(Date.now()-lastMove<25||!validPoint(data.p)||!validStep(data.step)||data.map!==room.map)return
+    lastMove=Date.now()
+    const obj=me.role!=='viewer'&&validObject(data.obj)&&data.obj.p.length<1500?data.obj:null
+    socket.to(room.code).volatile.emit('presence',{id:me.id,name:me.name,map:room.map,step:data.step,p:data.p,obj})
+  })
   socket.on('lock',(data,ack)=>{
     if(typeof ack==='function')ack(!!(room&&me&&data&&acquire(room,me,data.step,data.id)))
   })
@@ -173,6 +182,7 @@ io.on('connection',socket=>{
   socket.on('disconnect',()=>{
     if(!room||!me)return
     const r=room,m=me
+    io.to(r.code).emit('presence',{id:m.id})
     unlock(r,m);m.socket=undefined
     if(!members(r).some(x=>x.online))r.emptySince=Date.now()
     roster(r)

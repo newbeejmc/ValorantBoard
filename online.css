@@ -8,3 +8,5 @@
 #members .row{font-size:12px;margin:5px 0;overflow-wrap:anywhere}
 #roomBox>.row:last-child{margin-top:9px}
 #endRoom{color:#ff988a}
+
+#paper #peers{pointer-events:none}

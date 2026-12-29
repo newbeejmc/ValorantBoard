@@ -21,6 +21,48 @@
   const roles={host:'房主',editor:'编辑',viewer:'观察'}
   let session=null,role='',pending=null
   $('roomCode').value=new URLSearchParams(location.search).get('room')||''
+  const overlay=document.createElement('canvas')
+  overlay.id='peers';overlay.width=overlay.height=S
+  $('paper').append(overlay)
+  $('roomBox').insertAdjacentHTML('beforeend','<label><input type="checkbox" id="cursors" checked> 显示队友指针</label>')
+  const peers=new Map()
+  let lastMove=0,peerFrame=0
+  function showPeers(){
+    peerFrame=0
+    const c=overlay.getContext('2d')
+    c.clearRect(0,0,S,S)
+    if(!session||playhead!==null)return
+    for(const [id,data] of peers){
+      if(Date.now()-data.time>2000){peers.delete(id);continue}
+      if(data.step!==step||data.map!==map)continue
+      if(data.obj)draw(c,data.obj)
+      if(!$('cursors').checked)continue
+      const [x,y]=screen(data.p)
+      c.save();c.translate(x,y)
+      c.fillStyle='hsl('+parseInt(id.slice(0,4),16)%360+' 86% 70%)'
+      c.beginPath();c.moveTo(0,0);c.lineTo(8,29);c.lineTo(14,16);c.lineTo(28,11);c.closePath();c.fill()
+      c.font='bold 20px system-ui';c.strokeStyle='#111';c.lineWidth=5
+      c.strokeText(data.name,20,36,180);c.fillText(data.name,20,36,180)
+      c.restore()
+    }
+  }
+  function redrawPeers(){if(!peerFrame)peerFrame=requestAnimationFrame(showPeers)}
+  $('cursors').onchange=redrawPeers
+  socket.on('presence',data=>{
+    if(!data.p)peers.delete(data.id)
+    else peers.set(data.id,{...data,time:Date.now()})
+    redrawPeers()
+  })
+  setInterval(()=>{if(peers.size)redrawPeers()},500)
+  live.addEventListener('pointermove',e=>{
+    if(!session||!ready||playhead!==null||performance.now()-lastMove<40)return
+    lastMove=performance.now()
+    const obj=drag?.obj
+    socket.volatile.emit('presence',{map,step,p:pos(e),obj:obj?.p?.length&&obj.p.length<1500?obj:null})
+  })
+  function clearPreview(){if(session&&ready)socket.emit('presence',null)}
+  live.addEventListener('pointerleave',clearPreview)
+  live.addEventListener('pointerup',clearPreview)
   let ready=false
   function writable(){
     if(ready&&role!=='viewer')return true
@@ -69,6 +111,8 @@
     if(times[step]!==lengths[step]){p.duration=times[step];p.previous=lengths[step]}
     if(!changes.length&&p.duration===undefined)return
     frames[step]=next;lengths=times
+    past.push(p);future=[]
+    if(past.length>80)past.shift()
     sendPatch(p);render();roster()
   }
   socket.on('patch',receive)
@@ -87,7 +131,23 @@
     // The pointer-up handler commits in this turn. Release after its patch.
     queueMicrotask(()=>{if(socket.connected)socket.emit('release')})
   }
-  const shared={submit,writable,lock,release,changeMap(i){
+  function travelShared(from,to){
+    if(!writable()||!from.length)return
+    const original=from.at(-1)
+    let p=original
+    if(from===past){
+      p={...original,changes:original.changes.map(({id,before,after})=>({id,before:after,after:before}))}
+      if(p.duration!==undefined)[p.duration,p.previous]=[p.previous,p.duration]
+    }
+    const items=new Map(frames[p.step].map(o=>[o.id,o]))
+    const conflict=p.changes.some(c=>JSON.stringify(items.get(c.id)??null)!==JSON.stringify(c.before))
+    if(conflict||p.previous!==undefined&&p.previous!==lengths[p.step]){
+      from.pop();render();return statusText('该操作涉及的内容已被修改，已跳过')
+    }
+    from.pop();to.push(original);step=p.step
+    receive(p);sendPatch(p)
+  }
+  const shared={submit,writable,lock,release,travelShared,redrawPeers,clearPreview,changeMap(i){
     if(role!=='host'||!ready)return statusText('只有房主可以更换地图')
     if(confirm('切换将清空全员战术，继续？'))socket.emit('map',i)
     labels()
@@ -119,6 +179,7 @@
     }
   }
   function leave(reason){
+    peers.clear();redrawPeers()
     clearInterval(renewal)
     collaboration=null;ready=false;$('mapName').disabled=$('clear').disabled=false
     session=null;pending=null;socket.disconnect()
@@ -147,6 +208,7 @@
         if(session)return leave(result.error)
         socket.disconnect();$('joinStatus').textContent=result.error;return
       }
+      peers.clear();redrawPeers()
       session={name:request.name,code:result.code,id:result.id,token:result.token}
       $('password').value=''
       $('roomTitle').textContent='房间 '+session.code

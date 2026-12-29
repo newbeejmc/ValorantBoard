@@ -433,6 +433,7 @@ function draw(c,o){
   c.restore()
 }
 function render(){
+  collaboration?.redrawPeers()
   if(playhead!==null)return seek(playhead)
   pick(!drag&&frames[step].includes(picked)?picked:null)
   paint(drag?frames[step].filter((o,i)=>i!==drag.index):frames[step])
@@ -457,6 +458,7 @@ function commit(next,times=lengths){
 function travel(from,to){
   if(drag)cancel()
   stop()
+  if(collaboration)return collaboration.travelShared(from,to)
   if(!from.length)return
   to.push({step,frames,lengths})
   const last=from.pop()
@@ -697,6 +699,7 @@ live.onpointermove=e=>{
   if(!raf)raf=requestAnimationFrame(preview)
 }
 function cancel(){
+  collaboration?.clearPreview()
   if(drag?.index!==undefined)collaboration?.release()
   drag=null;cancelAnimationFrame(raf);preview();render()
 }
