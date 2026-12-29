@@ -650,6 +650,7 @@ live.onpointerdown=e=>{
       drag.guiding=true;drag.distance=0
     }
   }
+  if(drag.index!==undefined)collaboration?.lock(drag)
   drag.id=e.pointerId
   live.setPointerCapture(e.pointerId)
   preview()
@@ -696,6 +697,7 @@ live.onpointermove=e=>{
   if(!raf)raf=requestAnimationFrame(preview)
 }
 function cancel(){
+  if(drag?.index!==undefined)collaboration?.release()
   drag=null;cancelAnimationFrame(raf);preview();render()
 }
 live.onpointerup=e=>{

@@ -73,7 +73,21 @@
   }
   socket.on('patch',receive)
   socket.on('reset',replaceState)
-  const shared={submit,writable,changeMap(i){
+  let renewal
+  function lock(action){
+    const request={step,id:action.obj.id}
+    const reserve=()=>socket.emit('lock',request,ok=>{
+      if(!ok&&drag===action){cancel();statusText('该对象正在被其他成员操作')}
+    })
+    reserve()
+    renewal=setInterval(reserve,2000)
+  }
+  function release(){
+    clearInterval(renewal)
+    // The pointer-up handler commits in this turn. Release after its patch.
+    queueMicrotask(()=>{if(socket.connected)socket.emit('release')})
+  }
+  const shared={submit,writable,lock,release,changeMap(i){
     if(role!=='host'||!ready)return statusText('只有房主可以更换地图')
     if(confirm('切换将清空全员战术，继续？'))socket.emit('map',i)
     labels()
@@ -81,6 +95,7 @@
   function showMembers(list){
     if(!session)return
     role=list.find(m=>m.id===session.id)?.role
+    if(role==='viewer'&&drag)cancel()
     $('mapName').disabled=$('clear').disabled=role!=='host'
     $('endRoom').hidden=role!=='host'
     $('people').textContent='在线成员 '+list.filter(m=>m.online).length+' / 10'
@@ -104,6 +119,7 @@
     }
   }
   function leave(reason){
+    clearInterval(renewal)
     collaboration=null;ready=false;$('mapName').disabled=$('clear').disabled=false
     session=null;pending=null;socket.disconnect()
     $('roomBox').hidden=true
@@ -145,7 +161,7 @@
   })
   socket.on('members',showMembers)
   socket.on('closed',leave)
-  socket.on('disconnect',()=>{ready=false;if(session)$('net').textContent='连接中断，正在重连…'})
+  socket.on('disconnect',()=>{ready=false;if(session&&drag)cancel();if(session)$('net').textContent='连接中断，正在重连…'})
   socket.on('connect_error',()=>{$('joinStatus').textContent='本机服务不可用，正在重试…'})
   $('createRoom').onclick=()=>enter(true)
   $('joinRoom').onclick=()=>enter(false)

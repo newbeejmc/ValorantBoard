@@ -36,6 +36,24 @@ function validObject(o:any){
     !Number.isFinite(o.radius)||o.radius<=0||o.radius>500))return false
   return true
 }
+const locks=new WeakMap<Room,Map<string,{member:Member,until:number}>>()
+function lockOwner(r:Room,key:string){
+  const lock=locks.get(r)?.get(key)
+  if(lock&&lock.until>Date.now())return lock.member
+}
+function unlock(r:Room,m:Member){
+  const table=locks.get(r)
+  if(table)for(const [key,lock] of table)if(lock.member===m)table.delete(key)
+}
+function acquire(r:Room,m:Member,step:number,id:string){
+  if(m.role==='viewer'||!validStep(step)||!r.frames[step].some(o=>o.id===id))return false
+  const key=step+':'+id,owner=lockOwner(r,key)
+  if(owner&&owner!==m)return false
+  if(!locks.has(r))locks.set(r,new Map())
+  unlock(r,m)
+  locks.get(r)!.set(key,{member:m,until:Date.now()+5000})
+  return true
+}
 function apply(r:Room,m:Member,p:Patch){
   if(m.role==='viewer'||!p||p.map!==r.map||!validStep(p.step)||!Array.isArray(p.changes)||p.changes.length>4000)return false
   const items=new Map(r.frames[p.step].map(o=>[o.id,o]))
@@ -44,12 +62,15 @@ function apply(r:Room,m:Member,p:Patch){
     if(!change)return false
     const {id,before,after}=change
     if(typeof id!=='string'||!id.length||id.length>100||seen.has(id)||!same(items.get(id)??null,before))return false
+    const owner=lockOwner(r,p.step+':'+id)
+    if(owner&&owner!==m)return false
     seen.add(id)
     if(after===null)items.delete(id)
     else if(validObject(after)&&after.id===id)items.set(id,after)
     else return false
   }
   const next=Array.from(items.values())
+  if(m.role!=='host'&&items.size===0&&r.frames[p.step].length>1)return false
   if(next.length>2000||next.filter(o=>o.t==='安包').length>1)return false
   if(p.duration!==undefined){
     if(p.previous!==r.lengths[p.step]||!Number.isFinite(p.duration)||p.duration<.25||p.duration>90)return false
@@ -61,6 +82,7 @@ function apply(r:Room,m:Member,p:Patch){
 const host='127.0.0.1'
 const http=createServer((req,res)=>{
   const path=new URL(req.url||'/','http://localhost').pathname
+  if(path==='/favicon.ico'){res.writeHead(204);return res.end()}
   const name=path==='/'?'/index.html':path
   let data=site.get(name)
   if(!data||req.method!=='GET'){res.writeHead(404);return res.end()}
@@ -106,6 +128,7 @@ io.on('connection',socket=>{
       member=Array.from(r.members.values()).find(m=>m.token===data.token&&!m.socket)
       if(data.token&&!member)return fail('该身份已失效，请重新加入')
       if(!member&&hash(password,r.code)!==r.password)return fail('房间密码错误')
+      if(!member&&!Array.from(r.members.values()).some(m=>m.role==='host')&&!r.members.size)return fail('房间已过期，请重新创建')
       if(!member&&r.members.size>=10)return fail('房间已满')
     }
     if(!member)member={id:id(),name,token:id(),role:data.create?'host':'editor'}
@@ -115,6 +138,10 @@ io.on('connection',socket=>{
     ack({code:r.code,id:me.id,token:me.token,state:state(r),members:members(r)})
     roster(r)
   })
+  socket.on('lock',(data,ack)=>{
+    if(typeof ack==='function')ack(!!(room&&me&&data&&acquire(room,me,data.step,data.id)))
+  })
+  socket.on('release',()=>{if(room&&me)unlock(room,me)})
   socket.on('patch',(p,ack)=>{
     if(!room||!me||typeof ack!=='function')return
     if(!apply(room,me,p))return ack({error:'权限或对象状态已变化，已恢复房间数据',state:state(room)})
@@ -123,6 +150,7 @@ io.on('connection',socket=>{
   })
   socket.on('map',i=>{
     if(!room||me?.role!=='host'||!Number.isInteger(i)||i<0||i>=13||i===room.map)return
+    locks.delete(room)
     room.map=i;room.frames=Array.from({length:10},()=>[]);room.lengths=Array(10).fill(1.5)
     room.revision++;io.to(room.code).emit('reset',state(room))
   })
@@ -132,6 +160,7 @@ io.on('connection',socket=>{
     if(data.action==='close')return closeRoom(r)
     const target=r.members.get(data.id)
     if(!target||target===me)return
+    unlock(r,target)
     if(data.action==='kick'){
       r.members.delete(target.id)
       target.socket?.emit('closed','已被移出房间')
@@ -144,7 +173,7 @@ io.on('connection',socket=>{
   socket.on('disconnect',()=>{
     if(!room||!me)return
     const r=room,m=me
-    m.socket=undefined
+    unlock(r,m);m.socket=undefined
     if(!members(r).some(x=>x.online))r.emptySince=Date.now()
     roster(r)
     setTimeout(()=>{

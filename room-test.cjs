@@ -39,6 +39,17 @@ async function run(){
   await manage('editor')
   const results=await Promise.all([send(a.s,add('a')),send(b.s,add('b'))])
   assert.ok(results.every(r=>r.revision))
+  const claim=(s,id)=>s.timeout(2000).emitWithAck('lock',{step:0,id})
+  assert.equal(await claim(a.s,'a'),true)
+  assert.equal(await claim(b.s,'a'),false)
+  assert.equal(await claim(b.s,'b'),true)
+  const remove={map:3,step:0,changes:[{id:'a',before:item('a'),after:null}]}
+  assert.ok((await send(b.s,remove)).error)
+  a.s.emit('release')
+  await send(a.s,add('a'))
+  assert.equal(await claim(b.s,'a'),true)
+  b.s.emit('release')
+  console.log('PASS per-object lock, conflict rejection and handoff')
   const stale=await send(a.s,add('a'))
   assert.equal(stale.state.frames[0].length,2)
   const bad=add('z');bad.changes[0].after.p=[[1,null]]
