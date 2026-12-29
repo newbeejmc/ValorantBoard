@@ -233,7 +233,7 @@ function direction(c,o,x,y){
 
 // Identity survives copying a step. Old files use team, agent and occurrence order.
 let serial=0
-const newId=()=>Date.now().toString(36)+'-'+(++serial)
+const newId=()=>collaboration?crypto.randomUUID():Date.now().toString(36)+'-'+(++serial)
 const defaults=()=>Array(10).fill(1.5)
 let lengths=defaults(),playhead=null,clock=0
 function timeline(){

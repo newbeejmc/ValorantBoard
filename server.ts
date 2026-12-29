@@ -17,6 +17,47 @@ const site=new Map<string,string>()
 for(const path of ['index.html','board.css','art.js','catalog.js','bounds.js','tactics.js','editor.js','board.js','benchmark.js','online.js','online.css']){
   site.set('/'+path,readFileSync(new URL(path,import.meta.url),'utf8'))
 }
+type Change={id:string,before:any,after:any}
+type Patch={step:number,map:number,changes:Change[],duration?:number,previous?:number}
+const validStep=(n:number)=>Number.isInteger(n)&&n>=0&&n<10
+const same=(a:unknown,b:unknown)=>JSON.stringify(a)===JSON.stringify(b)
+const validPoint=(p:any)=>Array.isArray(p)&&p.length===2&&p.every(n=>Number.isFinite(n)&&Math.abs(n)<100000)
+const catalog=JSON.parse(site.get('/catalog.js')!.split('const catalog = ')[1])
+const types=new Set(['站位','路线','画笔','烟雾','范围','文字','测距','安包','爆能器','警告','技能'])
+function validObject(o:any){
+  if(!o||!types.has(o.t)||typeof o.hero!=='string'||o.hero.length>80||!/^#[0-9a-f]{6}$/i.test(o.color))return false
+  if(!Array.isArray(o.p)||!o.p.length||o.p.length>12000||!o.p.every(validPoint))return false
+  if(o.angle!==undefined&&!Number.isFinite(o.angle))return false
+  if(['站位','安包','爆能器','警告'].includes(o.t)&&o.p.length!==1)return false
+  if(o.t==='站位'&&!o.p[0].every((n:number)=>n>=0&&n<1440))return false
+  if(o.t==='测距'&&o.p.length!==2)return false
+  if(o.t==='文字'&&(typeof o.text!=='string'||o.text.length>80))return false
+  if(o.t==='技能'&&(!catalog.some((a:any)=>a.name===o.hero)||!['C','Q','E','X'].includes(o.key)||
+    !Number.isFinite(o.radius)||o.radius<=0||o.radius>500))return false
+  return true
+}
+function apply(r:Room,m:Member,p:Patch){
+  if(m.role==='viewer'||!p||p.map!==r.map||!validStep(p.step)||!Array.isArray(p.changes)||p.changes.length>4000)return false
+  const items=new Map(r.frames[p.step].map(o=>[o.id,o]))
+  const seen=new Set<string>()
+  for(const change of p.changes){
+    if(!change)return false
+    const {id,before,after}=change
+    if(typeof id!=='string'||!id.length||id.length>100||seen.has(id)||!same(items.get(id)??null,before))return false
+    seen.add(id)
+    if(after===null)items.delete(id)
+    else if(validObject(after)&&after.id===id)items.set(id,after)
+    else return false
+  }
+  const next=Array.from(items.values())
+  if(next.length>2000||next.filter(o=>o.t==='安包').length>1)return false
+  if(p.duration!==undefined){
+    if(p.previous!==r.lengths[p.step]||!Number.isFinite(p.duration)||p.duration<.25||p.duration>90)return false
+    r.lengths[p.step]=p.duration
+  }
+  r.frames[p.step]=next;r.revision++
+  return true
+}
 const host='127.0.0.1'
 const http=createServer((req,res)=>{
   const path=new URL(req.url||'/','http://localhost').pathname
@@ -73,6 +114,17 @@ io.on('connection',socket=>{
     socket.join(r.code)
     ack({code:r.code,id:me.id,token:me.token,state:state(r),members:members(r)})
     roster(r)
+  })
+  socket.on('patch',(p,ack)=>{
+    if(!room||!me||typeof ack!=='function')return
+    if(!apply(room,me,p))return ack({error:'权限或对象状态已变化，已恢复房间数据',state:state(room)})
+    socket.to(room.code).emit('patch',p)
+    ack({revision:room.revision})
+  })
+  socket.on('map',i=>{
+    if(!room||me?.role!=='host'||!Number.isInteger(i)||i<0||i>=13||i===room.map)return
+    room.map=i;room.frames=Array.from({length:10},()=>[]);room.lengths=Array(10).fill(1.5)
+    room.revision++;io.to(room.code).emit('reset',state(room))
   })
   socket.on('manage',data=>{
     const r=room

@@ -1,6 +1,7 @@
 {
   "name": "valorantboard-local",
   "private": true,
+  "type": "module",
   "engines": {
     "node": ">=24"
   },

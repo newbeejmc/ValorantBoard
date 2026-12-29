@@ -18,6 +18,7 @@ const maps = [
 const mapFile=i=>art.maps[maps[i][1].toLowerCase()]
 const tools = ['移动','站位','路线','画笔','烟雾','范围','文字','测距','安包','橡皮']
 const empty = () => Array.from({length:10},()=>[])
+let collaboration=null
 let map=0, side=0, step=0, team=0, mode='移动', hero='', frames=empty()
 let past=[], future=[], drag=null, raf=0, timer, scale=1, pan=[0,0], custom='', img, dirty=false
 const colors=['#ff8569','#58ddbb'], portraits=new Map()
@@ -114,6 +115,7 @@ function labels(){
   pair('atk','def',side)
 }
 function choose(i){
+  if(collaboration&&i!==map)return collaboration.changeMap(i)
   if(drag)cancel()
   if(i!==map){
     if((dirty||custom||frames.some(a=>a.length))&&!confirm('切换地图将清空当前战术的全部步骤和标注，已保存的存档会保留。继续吗？')){
@@ -445,6 +447,7 @@ function commit(next,times=lengths){
   stop()
   if(drag)cancel()
   page=-1
+  if(collaboration)return collaboration.submit(next,times)
   past.push({step,frames,lengths})
   lengths=times
   if(past.length>80)past.shift()
@@ -584,6 +587,7 @@ function preview(){
   }
 }
 live.onpointerdown=e=>{
+  if(collaboration&&e.button!==1&&!collaboration.writable())return
   if(aimingArrow()&&playhead===null&&(!drag||drag.aim)&&e.button!==1){
     cursor=pos(e)
     if(e.button===0)aimArrow(cursor,true)
@@ -758,6 +762,7 @@ live.oncontextmenu=e=>{
 }
 live.ondragover=e=>e.preventDefault()
 live.ondrop=e=>{
+  if(collaboration&&!collaboration.writable())return
   e.preventDefault()
   const name=e.dataTransfer.getData('text/plain')
   if(playhead!==null)return

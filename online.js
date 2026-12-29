@@ -21,9 +21,67 @@
   const roles={host:'房主',editor:'编辑',viewer:'观察'}
   let session=null,role='',pending=null
   $('roomCode').value=new URLSearchParams(location.search).get('room')||''
+  let ready=false
+  function writable(){
+    if(ready&&role!=='viewer')return true
+    statusText(ready?'观察者只能查看':'正在连接，暂时不能编辑')
+    return false
+  }
+  function replaceState(data){
+    stop();if(drag)cancel()
+    pick(null);past=[];future=[]
+    const changed=map!==data.map
+    map=data.map;frames=data.frames;lengths=data.lengths
+    if(changed){step=0;tool('移动');labels();fetchMap()}
+    render();roster()
+  }
+  function receive(p){
+    if(!session||p.map!==map)return
+    const list=frames[p.step],byId=new Map(list.map(o=>[o.id,o]))
+    const moving=p.step===step&&drag?.index!==undefined?list[drag.index]:null
+    for(const {id,after} of p.changes){
+      if(after)byId.set(id,after)
+      else byId.delete(id)
+    }
+    if(moving&&byId.get(moving.id)!==moving){cancel();statusText('其他成员已修改此对象')}
+    frames[p.step]=Array.from(byId.values())
+    if(moving&&drag)drag.index=frames[p.step].indexOf(moving)
+    if(p.duration!==undefined)lengths[p.step]=p.duration
+    render();roster()
+  }
+  function sendPatch(p){
+    socket.emit('patch',p,response=>{
+      if(!session||!response.error)return
+      replaceState(response.state);statusText(response.error)
+    })
+  }
+  function submit(next,times){
+    if(!writable()){render();return}
+    const old=new Map(frames[step].map(o=>[o.id,o]))
+    const changes=[]
+    for(const after of next){
+      const before=old.get(after.id)??null
+      old.delete(after.id)
+      if(before!==after)changes.push({id:after.id,before,after})
+    }
+    for(const [id,before] of old)changes.push({id,before,after:null})
+    const p={step,map,changes}
+    if(times[step]!==lengths[step]){p.duration=times[step];p.previous=lengths[step]}
+    if(!changes.length&&p.duration===undefined)return
+    frames[step]=next;lengths=times
+    sendPatch(p);render();roster()
+  }
+  socket.on('patch',receive)
+  socket.on('reset',replaceState)
+  const shared={submit,writable,changeMap(i){
+    if(role!=='host'||!ready)return statusText('只有房主可以更换地图')
+    if(confirm('切换将清空全员战术，继续？'))socket.emit('map',i)
+    labels()
+  }}
   function showMembers(list){
     if(!session)return
     role=list.find(m=>m.id===session.id)?.role
+    $('mapName').disabled=$('clear').disabled=role!=='host'
     $('endRoom').hidden=role!=='host'
     $('people').textContent='在线成员 '+list.filter(m=>m.online).length+' / 10'
     $('members').replaceChildren()
@@ -46,6 +104,7 @@
     }
   }
   function leave(reason){
+    collaboration=null;ready=false;$('mapName').disabled=$('clear').disabled=false
     session=null;pending=null;socket.disconnect()
     $('roomBox').hidden=true
     $('joinStatus').textContent=reason
@@ -79,14 +138,14 @@
       $('roomCode').value=session.code
       history.replaceState(null,'','?room='+session.code)
       for(const id of ['library','deck','bench','import','defaultMap'])$(id).disabled=true
-      showMembers(result.members)
+      collaboration=shared;ready=true;showMembers(result.members)
       stop();custom='';reset();map=result.state.map;frames=result.state.frames;lengths=result.state.lengths
       tool('移动');setAgent('');setTeam(side);fetchMap();openEditor()
     })
   })
   socket.on('members',showMembers)
   socket.on('closed',leave)
-  socket.on('disconnect',()=>{if(session)$('net').textContent='连接中断，正在重连…'})
+  socket.on('disconnect',()=>{ready=false;if(session)$('net').textContent='连接中断，正在重连…'})
   socket.on('connect_error',()=>{$('joinStatus').textContent='本机服务不可用，正在重试…'})
   $('createRoom').onclick=()=>enter(true)
   $('joinRoom').onclick=()=>enter(false)
