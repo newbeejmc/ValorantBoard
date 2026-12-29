@@ -36,7 +36,7 @@
 <div class="row"><button id="edit">编辑本步</button><label title="虚线表示移动路径，圆环标记终点"><input type="checkbox" id="movement" checked> 位移路径与终点</label></div>
 <div class="row"><button id="orient" title="从棋子向外拖动，也可按住 Shift 拖动">↗ 朝向</button><label><input type="checkbox" id="sight" checked> 视野</label></div>
 <details><summary>视角与图标　<output id="viewInfo">103° · 35 m</output></summary>
-<label>英雄图标　<output id="heroScale">100%</output><input type="range" id="heroSize" min="16" max="42" value="24"></label>
+<label>英雄图标　<output id="heroScale">100%</output><input type="range" id="heroSize" min="8" max="21" value="12"></label>
 <label>水平视角<input type="range" id="fov" min="20" max="180" value="103"></label>
 <label>显示距离<input type="range" id="depth" min="5" max="80" value="35"></label>
 <small>按底图和烟雾近似遮挡，忽略高低差</small></details>
@@ -58,6 +58,7 @@
 <input hidden type="file" id="data" accept=".json">
 <script src="art.js"></script>
 <script src="catalog.js"></script>
+<script src="bounds.js"></script>
 <script src="tactics.js"></script>
 <script src="editor.js"></script>
 <script src="board.js"></script>

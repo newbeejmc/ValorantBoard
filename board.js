@@ -94,9 +94,9 @@ function fetchMap() {
   const next=img=new Image()
   $('labels').disabled=!!custom
   $('defaultMap').disabled=!custom
-  mask=null
+  mask=null;resetBounds()
   layerControls()
-  next.onload=next.onerror=()=>{if(next===img){cacheMask(next);background();render()}}
+  next.onload=next.onerror=()=>{if(next===img){cacheMask(next);constrainFrames();background();render()}}
   $('depth').oninput()
   if(mode==='技能'&&key&&selected)useSkill(key)
   else if(mode==='技能')tool('移动')
@@ -263,10 +263,11 @@ function draw(c,o){
   else if(o.t==='安包'){if(!custom)drawSpike(c,x,y)}
   else if(o.t==='技能')drawSkill(c,o,x,y,u,v)
   else if(o.t==='站位'){
-    const radius=heroRadius(),inner=radius-3
+    if(!legalPoint(o.p[0]))return c.restore()
+    const radius=heroRadius(),inner=radius-1.5
     direction(c,o,x,y)
     c.beginPath();c.arc(x,y,radius,0,Math.PI*2);c.fill()
-    c.strokeStyle='#101219';c.lineWidth=2.5;c.stroke()
+    c.strokeStyle='#101219';c.lineWidth=1.25;c.stroke()
     const src=o.hero&&agents.find(a=>a.name===o.hero)?.pic
     if(src&&!portraits.has(src)){
       const pic=new Image()
@@ -324,7 +325,7 @@ function travel(from,to){
   if(!from.length)return
   to.push({step,frames,lengths})
   const last=from.pop()
-  frames=last.frames;lengths=last.lengths;step=last.step;dirty=true;render();roster()
+  frames=last.frames;lengths=last.lengths;step=last.step;dirty=true;constrainFrames();render();roster()
 }
 $('undo').onclick=()=>travel(past,future)
 $('redo').onclick=()=>travel(future,past)
@@ -406,6 +407,7 @@ live.onpointerdown=e=>{
   const actor=orient||mode==='移动'&&!e.altKey?frames[step].findLastIndex(o=>
     o.t==='站位'&&Math.hypot(o.p[0][0]-p[0],o.p[0][1]-p[1])<heroRadius()+4):-1
   const index=orient||actor>=0?actor:mode==='移动'||mode==='橡皮'?hit(p,e.altKey):-1
+  if(!orient&&mode==='站位'&&e.button===0&&!validPlacement(p))return
   if(!orient&&mode==='安包'&&e.button===0&&!plantHint(p))return
   if(orient){
     if(index<0)return statusText('从棋子中心向目标方向拖动')
@@ -451,12 +453,15 @@ live.onpointermove=e=>{
     if(Math.hypot(p[0]-x,p[1]-y)>4)drag.obj={...o,angle:Math.atan2(p[1]-y,p[0]-x)}
   }else if(drag.start){
     const orig=frames[step][drag.index]
-    drag.obj={...orig,p:orig.p.map(([x,y])=>[x+p[0]-drag.start[0],y+p[1]-drag.start[1]])}
+    const points=orig.p.map(([x,y])=>[x+p[0]-drag.start[0],y+p[1]-drag.start[1]])
+    if(orig.t==='站位')points[0]=trace(o.p[0],points[0])
+    drag.obj={...orig,p:points}
   }else if(o.t==='画笔'){
     const [x,y]=o.p.at(-1)
     if(Math.hypot(x-p[0],y-p[1])>3)o.p.push(p)
   }else if(o.t==='安包'){o.p=[p];plantHint(p)}
-  else if(o.t==='站位'||o.t==='技能'&&(metric(o)?.r||!metric(o)&&skillMeta(o)[1]==='点'))o.p=[p]
+  else if(o.t==='站位')o.p=[trace(o.p[0],p)]
+  else if(o.t==='技能'&&(metric(o)?.r||!metric(o)&&skillMeta(o)[1]==='点'))o.p=[p]
   else o.p[1]=p
   if(!raf)raf=requestAnimationFrame(preview)
 }
@@ -468,7 +473,7 @@ live.onpointerup=e=>{
   live.onpointermove(e)
   const {obj,index,orient}=drag
   cancel()
-  if(!obj)return
+  if(!obj||obj.t==='站位'&&!validPlacement(obj.p[0]))return
   if(orient){if(obj.angle===frames[step][index].angle)return}
   else if(index!==undefined&&obj.p[0][0]===frames[step][index].p[0][0]&&obj.p[0][1]===frames[step][index].p[0][1])return pick(frames[step][index])
   if(obj.t==='测距'&&(!obj.p[1]||metres(...obj.p)<.1))return statusText('请拖动至少 0.1 米')
@@ -491,7 +496,7 @@ live.ondrop=e=>{
   e.preventDefault()
   const name=e.dataTransfer.getData('text/plain')
   if(playhead!==null)return
-  if(agents.some(a=>a.name===name)){tool('移动');setAgent(name);commit([...frames[step],{id:newId(),t:'站位',hero:name,color:colors[team],p:[pos(e)]}])}
+  if(agents.some(a=>a.name===name)&&validPlacement(pos(e))){tool('移动');setAgent(name);commit([...frames[step],{id:newId(),t:'站位',hero:name,color:colors[team],p:[pos(e)]}])}
 }
 
 function reset(){

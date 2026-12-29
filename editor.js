@@ -16,7 +16,7 @@ const buyLines={
   Corrode:[[0,947,356,947,483],[0,910,678,910,764],[0,876,958,876,1045],[1,760,245,760,311],[1,700,393,700,483],[1,638,690,638,753],[1,740,958,740,1045]]
 }
 let picked=null
-const heroRadius=()=>Number($('heroSize').value)||24
+const heroRadius=()=>Number($('heroSize').value)||12
 const radarKey=()=>maps[map][1].toLowerCase()
 function zoneAt([x,y]){
   if(custom||x<0||x>=S||y<0||y>=S)return ''
@@ -126,8 +126,8 @@ function bindEditor(){
   $('mapName').onchange=()=>choose(Number($('mapName').value))
   $('plants').onchange=$('barriers').onchange=layerControls
   $('heroSize').oninput=()=>{
-    $('heroScale').textContent=Math.round(heroRadius()/24*100)+'%'
-    render()
+    $('heroScale').textContent=Math.round(heroRadius()/12*100)+'%'
+    fitSize()
   }
   $('remove').onclick=removePicked
 }

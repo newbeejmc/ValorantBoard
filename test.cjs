@@ -22,12 +22,14 @@ const sandbox={
 }
 sandbox.getRequests=()=>requests
 sandbox.noop=noop
+sandbox.radarPixels=require('./radar.cjs').pixels
 sandbox.fs=fs
 sandbox.performance=performance
 sandbox.console=console
-vm.runInNewContext(['art.js','catalog.js','tactics.js','editor.js','board.js','benchmark.js'].map(file=>fs.readFileSync(file,'utf8')).join('\n')+`
+vm.runInNewContext(['art.js','catalog.js','bounds.js','tactics.js','editor.js','board.js','benchmark.js'].map(file=>fs.readFileSync(file,'utf8')).join('\n')+`
 $('sight').checked=true
 $('movement').checked=true
+assert.equal(heroRadius(),12)
 assert.equal($('maps').children.length,14)
 assert.equal($('steps').children.length,10)
 choose(12);$('start').onclick()
@@ -240,6 +242,56 @@ custom='data:image/png;base64,abc';layerControls()
 assert.equal(zoneAt([420,450]),'');assert.ok($('barriers').disabled)
 custom='';layerControls()
 console.log('PASS: 28 sites, barrier teams, map reset/cancel, selection, Delete, ruler, marker size')
+
+
+// Exercise the boundary logic with a corridor, a cutout and all real radar files.
+$('heroSize').value='12'
+const pixels=new Uint8Array(720*720*4).fill(255)
+for(let y=0;y<145;y++)for(let x=140;x<155;x++)pixels[4*(720*y+x)+3]=0
+setBounds(pixels)
+assert.ok(!legalPoint([275,200])&&!legalPoint([298,200]))
+assert.ok(legalPoint([240,200]))
+assert.ok(!legalPoint([-2,80])&&!legalPoint([1440,0]))
+map=0;side=0;frames=empty();reset()
+tool('站位','捷风')
+live.onpointerdown(event(149,100));assert.equal(drag,null)
+live.ondrop({...event(-20,10),preventDefault:noop,dataTransfer:{getData:()=>'捷风'}})
+assert.equal(frames[0].length,0)
+live.onpointerdown(event(100,100));live.onpointerup(event(100,100))
+tool('移动')
+live.onpointerdown(event(100,100));live.onpointermove(event(210,100))
+assert.ok(drag.obj.p[0][0]<280&&legalPoint(drag.obj.p[0]))
+live.onpointerup(event(210,100))
+assert.ok(legalPoint(frames[0][0].p[0]))
+$('heroSize').value='21';$('heroSize').oninput()
+assert.ok(legalPoint(frames[0][0].p[0]))
+$('undo').onclick();assert.ok(legalPoint(frames[0][0].p[0]))
+const left={...frames[0][0],p:[[200,200]]},right={...left,p:[[400,200]]}
+assert.ok(routeBetween(left,right).length>2)
+for(let i=0;i<=100;i++)assert.ok(legalPoint(interpolate(left,right,i/100).p[0]))
+frames[0]=[{...left,p:[[-500,1800]]}]
+constrainFrames()
+assert.ok(legalPoint(frames[0][0].p[0]))
+$('heroSize').value='12'
+for(const [,name] of maps){
+  const rgba=radarPixels(fs.readFileSync('assets/maps/'+name.toLowerCase()+'.png'))
+  for(let y=0;y<720;y++)for(let x=0;x<720;x++){
+    const i=((y*1024/720)|0)*1024+((x*1024/720)|0)
+    pixels[4*(720*y+x)+3]=rgba[i*4+3]
+  }
+  setBounds(pixels)
+  let checked=0
+  for(let y=0;y<S;y+=29)for(let x=0;x<S;x+=31){
+    if(!legalPoint([x,y]))continue
+    checked++
+    for(let j=0;j<24;j++){
+      const u=(x+12*Math.cos(j*Math.PI/12))>>1,v=(y+12*Math.sin(j*Math.PI/12))>>1
+      assert.ok(pixels[(v*720+u)*4+3]>=128,name)
+    }
+  }
+  assert.ok(checked>100,name)
+}
+console.log('PASS: full marker clearance on 13 radars, fast drag, drop, resize, restore, detour')
 
 const samples=[]
 for(const n of [110,510,1010]){

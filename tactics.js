@@ -109,12 +109,16 @@ function showCast(c,o){
 let mask=null
 function cacheMask(image){
   mask=null
-  if(custom||!image.naturalWidth)return
+  if(!image.naturalWidth)return
   const buffer=document.createElement('canvas')
   buffer.width=buffer.height=720
   const g=buffer.getContext('2d')
-  g.drawImage(image,0,0,720,720)
+  const ratio=720/Math.max(image.naturalWidth,image.naturalHeight)
+  const w=image.naturalWidth*ratio,h=image.naturalHeight*ratio
+  g.drawImage(image,(720-w)/2,(720-h)/2,w,h)
   const pixels=g.getImageData(0,0,720,720).data
+  setBounds(pixels)
+  if(custom)return
   mask=new Uint8Array(720*720)
   for(let i=0;i<mask.length;i++)mask[i]=pixels[i*4+3]<100?1:0
 }
@@ -143,7 +147,7 @@ function drawSight(c,list){
   const spread=(+$('fov').value||103)*Math.PI/180
   const limit=(+$('depth').value||35)*(custom?10:geo().ppm)
   for(const o of list){
-    if(o.t!=='站位')continue
+    if(o.t!=='站位'||!legalPoint(o.p[0]))continue
     const [x,y]=o.p[0]
     c.save();c.beginPath();c.moveTo(...screen([x,y]))
     for(let i=0;i<=80;i++){
@@ -186,7 +190,7 @@ function tracks(items){
 function interpolate(a,b,t){
   if(!b)return a
   const delta=facing(b)-facing(a)
-  return {...a,p:[a.p[0].map((v,i)=>v+(b.p[0][i]-v)*t)],
+  return {...a,p:[pointOnRoute(a,b,t)],
     angle:facing(a)+Math.atan2(Math.sin(delta),Math.cos(delta))*t}
 }
 function sample(time,plan=timeline()){
@@ -222,7 +226,10 @@ function movementPairs(){
   return pairs
 }
 function drawMovement(c,a,b,arrived){
-  const [x,y]=screen(a.p[0]),[u,v]=screen(b.p[0])
+  if(!legalPoint(a.p[0])||!legalPoint(b.p[0]))return
+  const path=drag?.obj===b?[a.p[0],b.p[0]]:routeBetween(a,b)
+  if(path.length<2)return
+  const [x,y]=screen(path.at(-2)),[u,v]=screen(b.p[0])
   const distance=Math.hypot(u-x,v-y)
   if(!distance)return
   const r=arrived?heroRadius()+4:13
@@ -232,10 +239,12 @@ function drawMovement(c,a,b,arrived){
   c.lineCap='round'
   for(const [color,width] of [['#101219',9],[a.color,5]]){
     c.strokeStyle=color;c.lineWidth=width
-    if(distance>r){
+    if(distance>r||path.length>2){
       c.setLineDash([15,12])
-      c.beginPath();c.moveTo(x,y)
-      c.lineTo(tipX,tipY);c.stroke()
+      c.beginPath();c.moveTo(...screen(path[0]))
+      for(let i=1;i<path.length-1;i++)c.lineTo(...screen(path[i]))
+      if(distance>r)c.lineTo(tipX,tipY)
+      c.stroke()
       c.setLineDash([])
       if(distance>r+heroRadius()+22){
         c.beginPath()
