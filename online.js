@@ -63,6 +63,8 @@
   function clearPreview(){if(session&&ready)socket.emit('presence',null)}
   live.addEventListener('pointerleave',clearPreview)
   live.addEventListener('pointerup',clearPreview)
+  // Keep optimistic additions above committed items until the server orders them.
+  const pendingAdds=new Set()
   let ready=false
   function writable(){
     if(ready&&role!=='viewer')return true
@@ -71,7 +73,7 @@
   }
   function replaceState(data){
     stop();if(drag)cancel()
-    pick(null);past=[];future=[]
+    pendingAdds.clear();pick(null);past=[];future=[]
     const changed=map!==data.map
     map=data.map;frames=data.frames;lengths=data.lengths
     if(changed){step=0;tool('移动');labels();fetchMap()}
@@ -86,13 +88,18 @@
       else byId.delete(id)
     }
     if(moving&&byId.get(moving.id)!==moving){cancel();statusText('其他成员已修改此对象')}
-    frames[p.step]=Array.from(byId.values())
+    const values=Array.from(byId.values())
+    frames[p.step]=pendingAdds.size?values.filter(o=>!pendingAdds.has(o.id))
+      .concat(values.filter(o=>pendingAdds.has(o.id))):values
     if(moving&&drag)drag.index=frames[p.step].indexOf(moving)
     if(p.duration!==undefined)lengths[p.step]=p.duration
     render();roster()
   }
   function sendPatch(p){
+    const added=p.changes.filter(c=>!c.before).map(c=>c.id)
+    for(const id of added)pendingAdds.add(id)
     socket.emit('patch',p,response=>{
+      for(const id of added)pendingAdds.delete(id)
       if(!session||!response.error)return
       replaceState(response.state);statusText(response.error)
     })
@@ -109,7 +116,7 @@
     for(const [id,before] of old)changes.push({id,before,after:null})
     const p={step,map,changes}
     if(times[step]!==lengths[step]){p.duration=times[step];p.previous=lengths[step]}
-    if(!changes.length&&p.duration===undefined)return
+    if(!changes.length&&p.duration===undefined){render();roster();return}
     frames[step]=next;lengths=times
     past.push(p);future=[]
     if(past.length>80)past.shift()
@@ -204,7 +211,7 @@
     if(explicit&&ready)socket.emit('leave')
     sessionStorage.removeItem('vb.room')
     presenting=false
-    peers.clear();redrawPeers()
+    pendingAdds.clear();peers.clear();redrawPeers()
     clearInterval(renewal)
     collaboration=null;ready=false;$('mapName').disabled=$('clear').disabled=false
     session=null;pending=null;socket.disconnect()
@@ -212,7 +219,7 @@
     $('joinStatus').textContent=reason
     $('editor').hidden=true;$('lobby').hidden=false
     for(const id of ['library','deck','bench','import','defaultMap'])$(id).disabled=false
-    stop();frames=empty();reset();tool('移动')
+    stop();frames=empty();reset();tool('移动');setAgent('');labels()
     history.replaceState(null,'',location.pathname)
   }
   function enter(create){
@@ -233,7 +240,7 @@
         if(session)return leave(result.error)
         socket.disconnect();$('joinStatus').textContent=result.error;return
       }
-      peers.clear();redrawPeers()
+      pendingAdds.clear();peers.clear();redrawPeers()
       session={name:request.name,code:result.code,id:result.id,token:result.token}
       sessionStorage.setItem('vb.room',JSON.stringify(session))
       $('password').value=''

@@ -8,6 +8,7 @@
   "scripts": {
     "start": "node server.ts",
     "test": "node setup.cjs && node test.cjs && node room-test.cjs && node recovery-test.cjs",
+    "test:load": "node load-test.cjs",
     "test:browser": "node browser-test.cjs"
   },
   "dependencies": {
