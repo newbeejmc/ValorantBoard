@@ -16,7 +16,9 @@ const buyLines={
   Corrode:[[0,947,356,947,483],[0,910,678,910,764],[0,876,958,876,1045],[1,760,245,760,311],[1,700,393,700,483],[1,638,690,638,753],[1,740,958,740,1045]]
 }
 let picked=null
-const heroRadius=()=>Number($('heroSize').value)||12
+const heroPercent=()=>Number($('heroSize').value)||50
+const heroRadius=()=>24*heroPercent()/100
+const markerTools=['爆能器','警告']
 const radarKey=()=>maps[map][1].toLowerCase()
 function zoneAt([x,y]){
   if(custom||x<0||x>=S||y<0||y>=S)return ''
@@ -89,6 +91,24 @@ function drawRuler(c,o,x,y,u,v){
   c.fillStyle='#10141bec';c.fillRect(center-76,top-22,152,44)
   c.fillStyle='#ffdc80';c.fillText(label,center,top,142)
 }
+function drawMarker(c,type,x,y){
+  c.save();c.translate(x,y)
+  const warning=type==='警告'
+  c.scale(1.15,warning?1.15:-1.15)
+  c.beginPath();c.moveTo(0,-15);c.lineTo(16,13);c.lineTo(-16,13);c.closePath()
+  c.fillStyle=warning?'#ffcc56':'#f5f7fa'
+  c.strokeStyle='#101319';c.lineWidth=3;c.stroke();c.fill()
+  c.fillStyle='#101319'
+  if(warning){
+    c.fillRect(-1.8,-5,3.6,10);c.fillRect(-1.8,7,3.6,3)
+  }else{
+    c.beginPath()
+    for(const [a,b] of [[0,-10],[12,10],[6,10],[8,4],[0,-3],[-8,4],[-6,10],[-12,10]])c.lineTo(a,b)
+    c.closePath();c.fill()
+    c.fillRect(-1.6,0,3.2,7)
+  }
+  c.restore()
+}
 function drawSpike(c,x,y){
   c.save();c.translate(x,y);c.rotate(Math.PI/4)
   c.fillStyle='#ffda76';c.fillRect(-15,-15,30,30)
@@ -108,7 +128,7 @@ function pick(o){
   c.clearRect(0,0,S,S)
   if(!o)return
   const [x,y]=screen(o.p[0])
-  const r=o.t==='站位'?heroRadius()+8:32
+  const r=['站位','技能'].includes(o.t)?heroRadius()+6:markerTools.includes(o.t)?24:32
   c.save();c.strokeStyle='#fff';c.lineWidth=4;c.setLineDash([9,5])
   c.beginPath();c.arc(x,y,r,0,2*Math.PI);c.stroke();c.restore()
 }
@@ -126,8 +146,10 @@ function bindEditor(){
   $('mapName').onchange=()=>choose(Number($('mapName').value))
   $('plants').onchange=$('barriers').onchange=layerControls
   $('heroSize').oninput=()=>{
-    $('heroScale').textContent=Math.round(heroRadius()/12*100)+'%'
+    $('heroScale').textContent=heroPercent()+'%'
     fitSize()
   }
+  $('spikeMark').onclick=()=>tool('爆能器')
+  $('warnMark').onclick=()=>tool('警告')
   $('remove').onclick=removePicked
 }

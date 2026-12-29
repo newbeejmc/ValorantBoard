@@ -187,7 +187,8 @@ function tool(t,h=''){
   highlight('buttons',-1);$('sizeBox').hidden=true
   mode=t;hero=h;$('orient').classList.toggle('active',t==='朝向');highlight('tools',tools.indexOf(t))
   if(updatePlants)background()
-  const tips={安包:'点击金色安包区域标记 · 每步一个爆能器',测距:'在地图上拖动测量水平直线距离',移动:'点击选择 · Delete 删除 · Shift 拖动转向'}
+  highlight('markers',markerTools.indexOf(t))
+  const tips={爆能器:'点击或拖动标记爆能器位置 · 正式安包请使用「安包」',警告:'点击或拖动标记危险位置',安包:'点击金色安包区域标记 · 每步一个爆能器',测距:'在地图上拖动测量水平直线距离',移动:'点击选择 · Delete 删除 · Shift 拖动转向'}
   statusText(tips[t]||(h?'点击地图放置 '+h:t+' · 中键拖动平移，滚轮缩放'))
   roster()
 }
@@ -296,7 +297,11 @@ function drawSkill(c,o,x,y,u,v){
     c.stroke()
   }
   // Point effects use distinct silhouettes without implying a measured radius.
-  const effect=skillMeta(o)[2]
+  const effect=skillMeta(o)[2],radius=heroRadius()
+  const base=effect==='闪光'||effect==='致盲'?34:
+    effect==='治疗'||effect==='复活'?28:
+    ['陷阱','摄像头','传送','回归点','瞄准'].includes(effect)?32:25
+  c.save();c.translate(x,y);c.scale(radius/base,radius/base);c.translate(-x,-y)
   c.beginPath()
   if(effect==='闪光'||effect==='致盲'){
     for(let i=0;i<16;i++){
@@ -310,10 +315,11 @@ function drawSkill(c,o,x,y,u,v){
     c.moveTo(x,y-32);c.lineTo(x+32,y);c.lineTo(x,y+32);c.lineTo(x-32,y);c.closePath()
   }else c.arc(x,y,25,0,Math.PI*2)
   c.fill()
-  c.fillStyle='#121417';c.font='bold 30px system-ui';c.fillText(o.key,x,y)
-  c.fillStyle='#fff';c.strokeStyle='#141519';c.lineWidth=6;c.font='bold 23px system-ui'
+  c.restore()
+  c.fillStyle='#121417';c.font='bold '+radius*1.2+'px system-ui';c.fillText(o.key,x,y)
+  c.fillStyle='#fff';c.strokeStyle='#141519';c.lineWidth=4;c.font='bold '+Math.min(23,radius+4)+'px system-ui'
   const text=o.hero+' · '+label+(spec?.sector?(' '+(!custom&&spec.reach?spec.reach+'m·':'')+spec.sector+'°'):spec?.r?' '+spec.r+'m':'')
-  c.strokeText(text,x,y+43,200);c.fillText(text,x,y+43,200)
+  c.strokeText(text,x,y+radius+15,200);c.fillText(text,x,y+radius+15,200)
 }
 function draw(c,o){
   const [x,y]=screen(o.p[0]), [u,v]=screen(o.p.at(-1))
@@ -325,6 +331,7 @@ function draw(c,o){
   c.font='bold 34px system-ui'
   c.beginPath()
   if(o.t==='测距'){if(!custom)drawRuler(c,o,x,y,u,v)}
+  else if(markerTools.includes(o.t))drawMarker(c,o.t,x,y)
   else if(o.t==='安包'){if(!custom)drawSpike(c,x,y)}
   else if(o.t==='技能')drawSkill(c,o,x,y,u,v)
   else if(o.t==='站位'){
@@ -424,12 +431,14 @@ function hit([x,y],skipActors=false){
     if(o.t==='路线'&&((x<a-24&&x<u-24)||(x>a+24&&x>u+24)||(y<b-24&&y<v-24)||(y>b+24&&y>v+24)))return false
     if(o.t==='技能'){
       const shape=skillMeta(o)[1]
-      if(Math.hypot(x-a,y-b)<30)return true
+      if(Math.hypot(x-a,y-b)<heroRadius()+4)return true
+      if(shape==='点'&&!metric(o)&&!drawnSegments(o))return false
       if(drawnSegments(o))return skillSegments(o).some(line=>onSegment([x,y],line,12))
       if(metric(o))return inMetric(o,metric(o),x,y)
       if(['烟','区'].includes(shape))return Math.hypot(x-a,y-b)<(Math.hypot(u-a,v-b)||o.radius)+8
     }
     if(custom&&['测距','安包'].includes(o.t))return false
+    if(markerTools.includes(o.t))return Math.hypot(x-a,y-b)<=20
     if(o.t==='安包')return Math.hypot(x-a,y-b)<25
     if(o.t==='文字')return Math.abs(x-a)<Math.min(310,o.text.length*18)&&Math.abs(y-b)<32
     if(['范围','烟雾'].includes(o.t))return Math.hypot(x-a,y-b)<(Math.hypot(u-a,v-b)||78)+10
@@ -542,7 +551,7 @@ live.onpointermove=e=>{
     const [x,y]=o.p.at(-1)
     if(Math.hypot(x-p[0],y-p[1])>3)o.p.push(p)
   }else if(o.t==='安包'){o.p=[p];plantHint(p)}
-  else if(o.t==='站位')o.p=[p]
+  else if(o.t==='站位'||markerTools.includes(o.t))o.p=[p]
   else if(o.t==='技能'&&(metric(o)?.r||!metric(o)&&skillMeta(o)[1]==='点'))o.p=[p]
   else o.p[1]=p
   if(!raf)raf=requestAnimationFrame(preview)
@@ -638,7 +647,7 @@ function restore(d){
     if(!Array.isArray(a)||a.length>2000)throw Error()
     const ids=new Set()
     for(const o of a){
-      if(o.t==='测距'&&o.p?.length!==2||o.t==='安包'&&o.p?.length!==1)throw Error()
+      if(o.t==='测距'&&o.p?.length!==2||(o.t==='安包'||markerTools.includes(o.t))&&o.p?.length!==1)throw Error()
       if(o.angle!==undefined&&!Number.isFinite(o.angle))throw Error()
       if(o.id!==undefined){
         if(typeof o.id!=='string'||!o.id||o.id.length>100||ids.has(o.id))throw Error()
@@ -647,7 +656,7 @@ function restore(d){
       if(o.metric!==undefined&&typeof o.metric!=='boolean')throw Error()
       if(o.t==='技能'){
         if(!/^[CQEX]$/.test(o.key)||!skillMeta(o)||!Number.isFinite(o.radius)||o.radius<=0||o.radius>500)throw Error()
-      }else if(!tools.slice(1,-1).includes(o.t))throw Error()
+      }else if(!tools.slice(1,-1).includes(o.t)&&!markerTools.includes(o.t))throw Error()
       if(!/^#[0-9a-f]{6}$/i.test(o.color)||
         typeof o.hero!=='string'||o.hero.length>80||o.t==='文字'&&(typeof o.text!=='string'||o.text.length>80)||
         !Array.isArray(o.p)||!o.p.length||(count+=o.p.length)>200000||
@@ -693,7 +702,7 @@ $('library').onclick=$('saves').onclick=()=>browse('library')
 $('close').onclick=()=>dialog.close()
 $('help').onclick=()=>{
   show('使用说明')
-  $('list').textContent='星礈 X 先点锚点，再点第二点定向。霓虹 C 从站位拖出双墙。技能按英雄配色。\n不死鸟 C 火墙与海神 Q 狂潮：点击起点后移动鼠标，第二次点击结束。也可按住拖画。按 Esc 或右键取消。内置地图火墙上限 21 米，狂潮上限 60 米。\n编辑器左上角可直接切图。移动工具点选后按 Delete 删除，Esc 取消选择。测距工具拖出直线，安包工具点击金色区域。自定义底图不提供测距、安包与屏障。\n选英雄后按 C / Q / E / X。标有米数的技能按内置地图比例放置，圆形拖动改变落点，直线拖动定向。自定义图和未校准技能用示意。\n按住 Shift 拖动棋子或选朝向工具，视野近似遮挡，不含高低差。\n复制步骤再移动同一棋子。每步设置过渡秒数，最后一步停留。拖动时间轴预览，点击编辑本步返回。\n选地图和视角后开始推演。底图加载失败时可导入本地图片。\n拖动英雄上图，或点击英雄再点地图。右键英雄收藏。\n移动工具优先拖动棋子，按 Alt 可选下方标注。滚轮缩放，中键平移，点击百分比复位。\n复制到下一步后调整站位，播放会跳过空步骤。\nCtrl + Z 撤销，Ctrl + Y 重做。讲解册打开后用方向键翻页。\n本机保存受浏览器容量限制，重要战术请导出 JSON 备份。'
+  $('list').textContent='棋子与技能图标可按 10% 调节，默认 50%。爆能器和警告可自由放置，安包仍需放在包区。\n星礈 X 先点锚点，再点第二点定向。霓虹 C 从站位拖出双墙。技能按英雄配色。\n不死鸟 C 火墙与海神 Q 狂潮：点击起点后移动鼠标，第二次点击结束。也可按住拖画。按 Esc 或右键取消。内置地图火墙上限 21 米，狂潮上限 60 米。\n编辑器左上角可直接切图。移动工具点选后按 Delete 删除，Esc 取消选择。测距工具拖出直线，安包工具点击金色区域。自定义底图不提供测距、安包与屏障。\n选英雄后按 C / Q / E / X。标有米数的技能按内置地图比例放置，圆形拖动改变落点，直线拖动定向。自定义图和未校准技能用示意。\n按住 Shift 拖动棋子或选朝向工具，视野近似遮挡，不含高低差。\n复制步骤再移动同一棋子。每步设置过渡秒数，最后一步停留。拖动时间轴预览，点击编辑本步返回。\n选地图和视角后开始推演。底图加载失败时可导入本地图片。\n拖动英雄上图，或点击英雄再点地图。右键英雄收藏。\n移动工具优先拖动棋子，按 Alt 可选下方标注。滚轮缩放，中键平移，点击百分比复位。\n复制到下一步后调整站位，播放会跳过空步骤。\nCtrl + Z 撤销，Ctrl + Y 重做。讲解册打开后用方向键翻页。\n本机保存受浏览器容量限制，重要战术请导出 JSON 备份。'
 }
 window.onkeydown=e=>{
   if(e.key==='Escape'&&(drag?.guiding||drag?.anchor)){e.preventDefault();cancel();statusText('已取消施放');return}

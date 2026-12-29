@@ -106,3 +106,10 @@ aside input[type=checkbox]{accent-color:#ff936c}
 #skills #agentName{color:var(--skill)}
 #editor #buttons button{border-bottom:2px solid var(--skill)}
 #editor #buttons button.active{background:var(--skill);color:#101218;border-color:var(--skill)}
+
+.pieceSize{display:block;margin:9px 0 4px}
+#heroScale{color:#ffaf8c;font-weight:700;font-variant-numeric:tabular-nums}
+#markers{display:flex;gap:7px;margin:0 0 12px}
+#markers button{display:flex;flex:1;align-items:center;justify-content:center;gap:7px;padding:6px}
+#markers svg{width:23px;height:23px}
+#markers .active{background:#713c33;border-color:#ff9674;color:white}

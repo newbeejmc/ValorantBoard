@@ -269,7 +269,7 @@ $('mapName').value='1';$('mapName').onchange()
 assert.equal(map,1);assert.equal(step,0);assert.equal(playhead,null)
 assert.equal(frames.flat().length,0);assert.equal(past.length+future.length,0)
 $('undo').onclick();assert.equal(frames.flat().length,0)
-$('heroSize').value='18';$('heroSize').oninput();assert.equal(heroRadius(),18)
+$('heroSize').value='80';$('heroSize').oninput();assert.equal(heroRadius(),19.2)
 custom='data:image/png;base64,abc';layerControls()
 assert.equal(zoneAt([420,450]),'');assert.ok($('barriers').disabled)
 custom='';layerControls()
@@ -277,7 +277,7 @@ console.log('PASS: 28 sites, barrier teams, map reset/cancel, selection, Delete,
 
 
 // Exercise the boundary logic with a corridor, a cutout and all real radar files.
-$('heroSize').value='12'
+$('heroSize').value='50'
 const pixels=new Uint8Array(720*720*4).fill(255)
 for(let y=0;y<145;y++)for(let x=140;x<155;x++)pixels[4*(720*y+x)+3]=0
 setBounds(pixels)
@@ -308,7 +308,7 @@ assert.ok(legalPoint(frames[0][0].p[0])&&frames[0][0].p[0][0]<280)
 $('undo').onclick()
 assert.equal(frames[0][0].p[0][0],420)
 $('redo').onclick()
-$('heroSize').value='21';$('heroSize').oninput()
+$('heroSize').value='90';$('heroSize').oninput()
 assert.ok(legalPoint(frames[0][0].p[0]))
 $('undo').onclick();assert.ok(legalPoint(frames[0][0].p[0]))
 const left={...frames[0][0],p:[[200,200]]},right={...left,p:[[400,200]]}
@@ -317,7 +317,7 @@ for(let i=0;i<=100;i++)assert.ok(legalPoint(interpolate(left,right,i/100).p[0]))
 frames[0]=[{...left,p:[[-500,1800]]}]
 constrainFrames()
 assert.ok(legalPoint(frames[0][0].p[0]))
-$('heroSize').value='12'
+$('heroSize').value='50'
 for(const [,name] of maps){
   const rgba=radarPixels(fs.readFileSync('assets/maps/'+name.toLowerCase()+'.png'))
   for(let y=0;y<720;y++)for(let x=0;x<720;x++){
@@ -426,6 +426,28 @@ for(let i=0;i<maps.length;i++){
   assert.equal(sample(21).objects.length,0)
 }
 console.log('PASS: hero colors, two-click Divide, Fast Lane spacing, sight, Blaze and expiry on 13 maps')
+frames=empty();reset()
+tool('站位','迷核');useSkill('Q');clickAt(360,360)
+for(let pct=40;pct<=180;pct+=10){
+  $('heroSize').value=String(pct);$('heroSize').oninput()
+  assert.equal($('heroScale').textContent,pct+'%')
+  assert.equal(heroRadius(),24*pct/100)
+  assert.equal(hit([720+heroRadius(),720]),0)
+  assert.equal(hit([720+heroRadius()+6,720]),-1)
+}
+$('heroSize').value='50';$('heroSize').oninput()
+$('spikeMark').onclick();clickAt(80,80)
+$('warnMark').onclick();live.onpointerdown(event(100,100));live.onpointerup(event(140,150))
+assert.equal(frames[0][1].t,'爆能器')
+assert.equal(frames[0][2].t,'警告')
+assert.equal(frames[0][2].p.length,1)
+assert.equal(hit(pos(event(140,150))),2)
+restore(JSON.parse(JSON.stringify(snapshot())))
+tool('移动');live.onpointerdown(event(140,150));live.onpointerup(event(200,220))
+assert.equal(hit(pos(event(200,220))),2)
+removePicked();assert.equal(frames[0].length,2)
+$('undo').onclick();assert.equal(frames[0].length,3)
+console.log('PASS: 15 icon sizes, skill hit area, spike and warning placement, restore, move, delete, undo')
 const samples=[]
 for(const n of [110,510,1010]){
   frames[step]=synthetic(n-10)
