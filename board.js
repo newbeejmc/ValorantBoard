@@ -145,11 +145,12 @@ function openEditor(){
 $('start').onclick=()=>{setTeam(side);openEditor()}
 $('home').onclick=()=>{if(drag)cancel();stop();page=-1;$('editor').hidden=true;$('lobby').hidden=false}
 function setTeam(i){
+  if(drag?.aim)cancel()
   team=i;pair('red','green',i);$('color').value=colors[i]
 }
 $('red').onclick=()=>setTeam(0)
 $('green').onclick=()=>setTeam(1)
-let selected=null, key=''
+let selected=null, key='',archer=null,cursor=null,arrowBounces=0
 function setAgent(name){
   selected=agents.find(a=>a.name===name)||null
   $('skills').hidden=!selected
@@ -165,6 +166,7 @@ function setAgent(name){
 }
 function useSkill(slot){
   if(!selected||!selected.skills[slot])return
+  const source=picked||archer
   tool('技能',selected.name)
   key=slot
   highlight('buttons','CQEX'.indexOf(slot))
@@ -172,6 +174,13 @@ function useSkill(slot){
   const spec=shape==='扇'?specs[hero+key]:lookup(hero,key)
   const hint=skillHint(hero,key),s=specialSkills[hero+key]
   $('measure').textContent=selected.skills[key][2]+' · '+hint
+  if(aimingArrow()){
+    archer=source
+    arrowBounces=0
+    arrowHint()
+    if(cursor&&playhead===null)aimArrow(cursor)
+    return
+  }
   if(s?.type==='bounce'){
     const panel=$('bouncePanel')
     panel.hidden=!s.optional||!!custom
@@ -195,6 +204,7 @@ function useSkill(slot){
 }
 function tool(t,h=''){
   if(drag?.guiding||drag?.anchor||drag?.bolt)cancel()
+  archer=null
   const updatePlants=(t==='安包')!==(mode==='安包')
   pick(null)
   key='';$('measure').textContent='';$('bouncePanel').hidden=true
@@ -289,7 +299,7 @@ function drawTrajectory(c,o){
     }
     if(drag?.bolt&&drag.obj===o){
       const length=o.p.slice(1).reduce((d,p,i)=>d+Math.hypot(p[0]-o.p[i][0],p[1]-o.p[i][1]),0)
-      statusText(skillMeta(o)[0]+' · '+(length/guideScale()).toFixed(1)+(custom?' 格 · 直线示意':' m · 反弹 '+Math.max(0,o.p.length-2)+' / '+o.bounces+' 次')+' · 松开确认')
+      statusText(skillMeta(o)[0]+' · '+(length/guideScale()).toFixed(1)+(custom?' 格 · 直线示意':' m · 反弹 '+Math.max(0,o.p.length-2)+' / '+o.bounces+' 次')+(drag.aim?' · 右键切换 · 左键发射':' · 松开确认'))
     }
   }
   c.restore()
@@ -506,10 +516,58 @@ function hit([x,y],skipActors=false){
     return false
   })
 }
+function aimingArrow(){
+  return mode==='技能'&&hero==='猎枭'&&(key==='Q'||key==='E')
+}
+function resolveArcher(p){
+  const allies=frames[step].filter(o=>o.t==='站位'&&o.hero==='猎枭'&&o.color===colors[team])
+  if(!allies.length){
+    archer=null
+    statusText('请先放置当前阵营的猎枭，再选择箭技能')
+  }else if(allies.length===1)archer=allies[0]
+  else if(!allies.includes(archer)){
+    archer=p&&allies.findLast(o=>Math.hypot(o.p[0][0]-p[0],o.p[0][1]-p[1])<=heroRadius()+4)
+    if(archer)pick(archer)
+    statusText(archer?'已选择猎枭 · 移动鼠标瞄准':'有多名己方猎枭 · 先点击要发射的棋子')
+    return false
+  }
+  return !!archer
+}
+function arrowHint(){
+  $('measure').textContent=custom?'自定义图 · 直线示意':'反弹 '+arrowBounces+' 次 · 右键切换'
+  if(resolveArcher())statusText('移动鼠标瞄准 · 左键发射 · Esc 取消')
+}
+function aimArrow(p,fire=false){
+  if(!resolveArcher(fire?p:null))return
+  if(!drag){
+    const obj={t:'技能',hero,key,team:colors[team],color:selected.color,
+      metric:!!lookup(hero,key),radius:(Number($('radius').value)||5)*guideScale()}
+    drag={aim:true,bolt:true,obj}
+  }
+  drag.target=p
+  if(!fire){
+    if(!raf)raf=requestAnimationFrame(preview)
+    return
+  }
+  // Resolve the click synchronously even when the last hover frame is pending.
+  preview()
+  const {obj}=drag
+  if(obj.p.length<2)return
+  obj.id=newId()
+  commit([...frames[step],obj])
+  tool('移动');pick(obj)
+  statusText(skillMeta(obj)[0]+' · 已发射，实际反弹 '+(obj.p.length-2)+' 次')
+}
 function preview(){
   raf=0
   const c=ctx('live')
   c.clearRect(0,0,S,S)
+  if(drag?.aim){
+    const o=drag.obj
+    o.bounces=arrowBounces
+    o.p=traceBolt(archer.p[0],drag.target,arrowBounces)
+    if(o.p.length<2)return statusText('请将鼠标移到猎枭身外瞄准')
+  }
   if(drag?.obj){
     if(drag.obj.t==='站位'){
       drawSight(c,[...frames[step].filter(o=>o.t!=='站位'),drag.obj])
@@ -526,6 +584,15 @@ function preview(){
   }
 }
 live.onpointerdown=e=>{
+  if(aimingArrow()&&playhead===null&&(!drag||drag.aim)&&e.button!==1){
+    cursor=pos(e)
+    if(e.button===0)aimArrow(cursor,true)
+    else if(e.button===2&&!custom){
+      arrowBounces=(arrowBounces+1)%3
+      arrowHint();aimArrow(cursor)
+    }
+    return
+  }
   if(drag?.following&&e.button===0){
     if(drag.guiding)return finishGuide(pos(e))
     const {obj}=drag,[x,y]=obj.p[0],[u,v]=pos(e)
@@ -583,7 +650,13 @@ live.onpointerdown=e=>{
   live.setPointerCapture(e.pointerId)
   preview()
 }
+live.onpointerleave=()=>{
+  cursor=null
+  if(drag?.aim)cancel()
+}
 live.onpointermove=e=>{
+  cursor=pos(e)
+  if(aimingArrow()&&playhead===null&&(!drag||drag.aim))return aimArrow(cursor)
   if(!drag&&mode==='安包'&&playhead===null)plantHint(pos(e))
   if(!drag||drag.id!==e.pointerId)return
   if(drag.bolt){
@@ -622,7 +695,7 @@ function cancel(){
   drag=null;cancelAnimationFrame(raf);preview();render()
 }
 live.onpointerup=e=>{
-  if(!drag||drag.id!==e.pointerId)return
+  if(!drag||drag.aim||drag.id!==e.pointerId)return
   if(drag.bolt){
     live.onpointermove(e)
     const {obj}=drag,[x,y]=obj.p[0],[u,v]=pos(e)
@@ -677,9 +750,10 @@ live.onpointerup=e=>{
   a[target==null||target<0?a.length:target]=obj
   commit(a);pick(obj)
 }
-live.onlostpointercapture=()=>{if(drag&&!drag.following)cancel()}
+live.onlostpointercapture=()=>{if(drag&&!drag.aim&&!drag.following)cancel()}
 live.onpointercancel=()=>{if(drag)cancel()}
 live.oncontextmenu=e=>{
+  if(aimingArrow()){e.preventDefault();return}
   if(drag?.guiding||drag?.anchor||drag?.bolt){e.preventDefault();cancel();statusText('已取消施放')}
 }
 live.ondragover=e=>e.preventDefault()
@@ -779,9 +853,13 @@ $('library').onclick=$('saves').onclick=()=>browse('library')
 $('close').onclick=()=>dialog.close()
 $('help').onclick=()=>{
   show('使用说明')
-  $('list').textContent='猎枭 Q/E 和钛狐 Q 可选反弹次数，按下确定起点，拖动控制方向和总路程，松开确认。霓虹 Q、钢锁 X、夜露 Q 自动反弹一次。地图按二维近似。\n捷风 C、黑梦 C、猎枭 C、钛狐 C、斯凯 Q、盖可 X 点击起点，移动引导，再点一次完成。\n棋子与技能图标可按 10% 调节，默认 50%。缩放只改变显示及点击范围，拖放和推演使用固定站位判定。爆能器和警告可自由放置，安包仍需放在包区。\n星礈 X 先点锚点，再点第二点定向。霓虹 C 从站位拖出双墙。技能按英雄配色。\n不死鸟 C 火墙与海神 Q 狂潮：点击起点后移动鼠标，第二次点击结束。也可按住拖画。按 Esc 或右键取消。内置地图火墙上限 21 米，狂潮上限 60 米。\n编辑器左上角可直接切图。移动工具点选后按 Delete 删除，Esc 取消选择。测距工具拖出直线，安包工具点击金色区域。自定义底图不提供测距、安包与屏障。\n选英雄后按 C / Q / E / X。标有米数的技能按内置地图比例放置，圆形拖动改变落点，直线拖动定向。自定义图和未校准技能用示意。\n按住 Shift 拖动棋子或选朝向工具，视野近似遮挡，不含高低差。\n复制步骤再移动同一棋子。每步设置过渡秒数，最后一步停留。拖动时间轴预览，点击编辑本步返回。\n选地图和视角后开始推演。底图加载失败时可导入本地图片。\n拖动英雄上图，或点击英雄再点地图。右键英雄收藏。\n移动工具优先拖动棋子，按 Alt 可选下方标注。滚轮缩放，中键平移，点击百分比复位。\n复制到下一步后调整站位，播放会跳过空步骤。\nCtrl + Z 撤销，Ctrl + Y 重做。讲解册打开后用方向键翻页。\n本机保存受浏览器容量限制，重要战术请导出 JSON 备份。'
+  $('list').textContent='猎枭 Q/E 自动从己方棋子瞄准，右键切换 0/1/2 次反弹，左键发射。钛狐 Q 可选反弹次数，拖动瞄准。霓虹 Q、钢锁 X、夜露 Q 自动反弹一次。地图按二维近似。\n捷风 C、黑梦 C、猎枭 C、钛狐 C、斯凯 Q、盖可 X 点击起点，移动引导，再点一次完成。\n棋子与技能图标可按 10% 调节，默认 50%。缩放只改变显示及点击范围，拖放和推演使用固定站位判定。爆能器和警告可自由放置，安包仍需放在包区。\n星礈 X 先点锚点，再点第二点定向。霓虹 C 从站位拖出双墙。技能按英雄配色。\n不死鸟 C 火墙与海神 Q 狂潮：点击起点后移动鼠标，第二次点击结束。也可按住拖画。按 Esc 或右键取消。内置地图火墙上限 21 米，狂潮上限 60 米。\n编辑器左上角可直接切图。移动工具点选后按 Delete 删除，Esc 取消选择。测距工具拖出直线，安包工具点击金色区域。自定义底图不提供测距、安包与屏障。\n选英雄后按 C / Q / E / X。标有米数的技能按内置地图比例放置，圆形拖动改变落点，直线拖动定向。自定义图和未校准技能用示意。\n按住 Shift 拖动棋子或选朝向工具，视野近似遮挡，不含高低差。\n复制步骤再移动同一棋子。每步设置过渡秒数，最后一步停留。拖动时间轴预览，点击编辑本步返回。\n选地图和视角后开始推演。底图加载失败时可导入本地图片。\n拖动英雄上图，或点击英雄再点地图。右键英雄收藏。\n移动工具优先拖动棋子，按 Alt 可选下方标注。滚轮缩放，中键平移，点击百分比复位。\n复制到下一步后调整站位，播放会跳过空步骤。\nCtrl + Z 撤销，Ctrl + Y 重做。讲解册打开后用方向键翻页。\n本机保存受浏览器容量限制，重要战术请导出 JSON 备份。'
 }
 window.onkeydown=e=>{
+  if(aimingArrow()&&e.key==='Escape'){e.preventDefault();tool('移动');statusText('已取消瞄准');return}
+  if(drag?.aim&&!e.ctrlKey&&!e.altKey&&!e.metaKey&&/^[cqex]$/i.test(e.key)){
+    useSkill(e.key.toUpperCase());return
+  }
   if(e.key==='Escape'&&(drag?.guiding||drag?.anchor||drag?.bolt)){e.preventDefault();cancel();statusText('已取消施放');return}
   if(dialog.open||$('editor').hidden||drag||['SELECT','INPUT'].includes(e.target.tagName)||e.isComposing)return
   if(e.key==='Escape'){pick(null);return}

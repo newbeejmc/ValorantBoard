@@ -75,6 +75,8 @@ for(let i=0;i<maps.length;i++){
   }
 }
 choose(0);flip(0)
+const sovaAt=(x,y,color=colors[team])=>({t:'站位',hero:'猎枭',color,p:[[x,y]],id:newId()})
+frames[0].push(sovaAt(720,720))
 for(const a of agents){
   tool('站位',a.name)
   for(const k of 'CQEX'){
@@ -86,6 +88,7 @@ for(const a of agents){
     assert.ok(a.skills[k][2])
   }
 }
+frames[0].shift()
 assert.equal(frames[0].length,120)
 restore(JSON.parse(JSON.stringify(snapshot())))
 assert.equal(frames[0].length,120)
@@ -541,11 +544,32 @@ console.log('PASS: 15 icon sizes, skill hit area, spike and warning placement, r
       mask[y*720+200]=1
     }
     const mouse=p=>event(...screen(p).map(v=>v/2))
+    const archerPiece=sovaAt(300,700)
+    frames[0].push(archerPiece)
+    const cycle=p=>{
+      live.onpointerdown({...mouse(p),button:2})
+      live.onpointerup({...mouse(p),button:2})
+      live.oncontextmenu({preventDefault:noop})
+    }
     for(const [name,k,n] of [['猎枭','Q',0],['猎枭','Q',1],['猎枭','E',2],['霓虹','Q',1],['钛狐','Q',1],['钢锁','X',1],['夜露','Q',1]]){
       tool('站位',name);useSkill(k)
-      $('bounceCount').value=String(n)
-      live.onpointerdown(mouse([300,700]));live.onpointermove(mouse([760,700]));preview()
+      const before=frames[0].length
+      if(name==='猎枭'){
+        live.onpointermove(mouse([760,700]))
+        for(let i=0;i<n+3;i++)cycle([760,700])
+        assert.equal(frames[0].length,before)
+        assert.equal(arrowBounces,n)
+      }else{
+        $('bounceCount').value=String(n)
+        live.onpointerdown(mouse([300,700]));live.onpointermove(mouse([760,700]))
+      }
+      preview()
       const previewPath=JSON.stringify(drag.obj.p)
+      if(name==='猎枭'){
+        assert.deepEqual(drag.obj.p[0],archerPiece.p[0])
+        live.onpointerdown(mouse([760,700]))
+        assert.equal(frames[0].length,before+1)
+      }
       live.onpointerup(mouse([760,700]))
       const o=frames[0].at(-1)
       assert.equal(JSON.stringify(o.p),previewPath)
@@ -559,14 +583,32 @@ console.log('PASS: 15 icon sizes, skill hit area, spike and warning placement, r
     const oblique=traceBolt([300,700],[500,800],1)
     assert.ok(oblique[2][0]<oblique[1][0]&&oblique[2][1]>oblique[1][1])
     tool('站位','猎枭');useSkill('E')
-    live.onpointerdown(mouse([300,700]))
+    live.onpointermove(mouse([760,700]))
     window.onkeydown({key:'Escape',preventDefault:noop})
-    assert.equal(drag,null)
+    assert.equal(drag,null);assert.equal(mode,'移动')
+    frames[0]=frames[0].filter(o=>o!==archerPiece)
   }
   restore(JSON.parse(JSON.stringify(snapshot())))
   const bad=JSON.parse(JSON.stringify(snapshot()))
   bad.frames[0][0].bounces=3;assert.throws(()=>restore(bad))
   frames=empty();reset()
+  const foe=sovaAt(240,700,colors[1-team])
+  frames[0]=[foe]
+  tool('站位','猎枭');useSkill('Q')
+  clickAt(210,260);assert.equal(frames[0].length,1)
+  const one=sovaAt(300,700),two=sovaAt(400,700)
+  frames[0].push(one,two)
+  clickAt(...screen(two.p[0]).map(v=>v/2))
+  live.onpointermove(event(300,260));preview()
+  assert.deepEqual(drag.obj.p[0],two.p[0])
+  live.onpointermove(event(301,261))
+  clickAt(330,250)
+  const shot=frames[0].at(-1)
+  assert.deepEqual(shot.p[0],two.p[0])
+  assert.ok(Math.hypot(...shot.p.at(-1).map((v,i)=>v-pos(event(330,250))[i]))<1e-6)
+  $('undo').onclick();assert.equal(frames[0].length,3)
+  frames=empty();reset()
+  console.log('PASS: Sova team, caster selection, hover, right-click cycle, instant shot, cancel, undo')
   for(const id of ['捷风C','黑梦C','猎枭C','钛狐C','盖可X','斯凯Q']){
     tool('站位',id.slice(0,-1));useSkill(id.at(-1))
     clickAt(180,180);live.onpointermove(event(210,180));clickAt(210,230)
