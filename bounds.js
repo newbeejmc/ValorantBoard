@@ -3,7 +3,9 @@ const grid=720
 let clearance=null,nearest=null,routeCache=new WeakMap()
 const cell=([x,y])=>Math.floor(y/2)*grid+Math.floor(x/2)
 const center=i=>[2*(i%grid)+1,2*Math.floor(i/grid)+1]
-const threshold=()=>heroRadius()+4
+// Placement and movement use the original 50% footprint, not the display radius.
+const placementRadius=12
+const threshold=()=>placementRadius+4
 function resetBounds(){
   clearance=nearest=null
   routeCache=new WeakMap()
@@ -76,15 +78,9 @@ function constrainFrames(){
     statusText('已将越界英雄移至地图内，请复核站位')
   }
 }
-function fitSize(){
-  nearest=null;routeCache=new WeakMap()
-  if(drag)cancel()
-  constrainFrames()
-  render()
-}
 function placement(p){
   const result=snapPoint(p)
-  if(!result)statusText(clearance?'地图中没有足够空间，请缩小英雄图标':'底图尚未加载，暂时无法放置英雄')
+  if(!result)statusText(clearance?'地图中没有足够的合法站位空间':'底图尚未加载，暂时无法放置英雄')
   else if(result!==p)statusText('已吸附到最近可放置位置')
   return result
 }

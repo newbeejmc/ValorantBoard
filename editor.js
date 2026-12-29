@@ -147,7 +147,9 @@ function bindEditor(){
   $('plants').onchange=$('barriers').onchange=layerControls
   $('heroSize').oninput=()=>{
     $('heroScale').textContent=heroPercent()+'%'
-    fitSize()
+    // Icon scaling changes only presentation; keep positions, history, and geometry caches.
+    render()
+    if(drag?.obj){cancelAnimationFrame(raf);preview()}
   }
   $('spikeMark').onclick=()=>tool('爆能器')
   $('warnMark').onclick=()=>tool('警告')

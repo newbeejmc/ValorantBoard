@@ -317,7 +317,84 @@ for(let i=0;i<=100;i++)assert.ok(legalPoint(interpolate(left,right,i/100).p[0]))
 frames[0]=[{...left,p:[[-500,1800]]}]
 constrainFrames()
 assert.ok(legalPoint(frames[0][0].p[0]))
-$('heroSize').value='50'
+$('heroSize').value='50';$('heroSize').oninput()
+
+// Resizing is presentation-only. Place a hero near the map edge in two steps,
+// with a real history and a selected object, then exercise every slider value.
+frames=empty();reset();setBounds(pixels)
+tool('站位','捷风')
+live.onpointerdown(event(12,100));live.onpointerup(event(12,100))
+$('copy').onclick();tool('移动')
+live.onpointerdown(event(12,100));live.onpointerup(event(12,200))
+assert.equal(frames[0][0].p[0].join(','),'24,200')
+assert.equal(frames[1][0].p[0].join(','),'24,400')
+$('undo').onclick();$('redo').onclick()
+// Leave a redo entry so a resize cannot incorrectly clear it.
+commit(frames[step].slice());$('undo').onclick()
+assert.ok(past.length&&future.length)
+pick(frames[1][0]);dirty=false
+const resizeSnapshot=JSON.stringify(snapshot()),resizeFrames=frames
+const resizeHistory=JSON.stringify([past,future]),resizeSelection=picked
+const resizeRoute=routeBetween(frames[0][0],frames[1][0])
+assert.ok(resizeRoute.length>=2)
+const resizeSizes=[180,50,...Array.from({length:15},(_,i)=>40+i*10),50]
+for(const pct of resizeSizes){
+  $('heroSize').value=String(pct);$('heroSize').oninput()
+  assert.equal(JSON.stringify(snapshot()),resizeSnapshot,'resize must not change exported data')
+  assert.equal(frames,resizeFrames,'resize must not replace frames')
+  assert.equal(JSON.stringify([past,future]),resizeHistory)
+  assert.equal(dirty,false,'resize must not mark a saved tactic dirty')
+  assert.equal(picked,resizeSelection)
+  assert.ok(frames.slice(0,2).every(f=>legalPoint(f[0].p[0])))
+  assert.equal(routeBetween(frames[0][0],frames[1][0]),resizeRoute)
+  const arcs=[],c=ctx('ink')
+  c.arc=(...args)=>arcs.push(args)
+  draw(c,picked)
+  c.arc=noop
+  assert.ok(arcs.some(a=>a[2]===heroRadius()),'near-edge hero must remain visible at '+pct+'%')
+}
+assert.ok(restore(JSON.parse(resizeSnapshot)))
+assert.equal(JSON.stringify(snapshot()),resizeSnapshot)
+$('undo').onclick();assert.equal(JSON.stringify(snapshot()),resizeSnapshot)
+// A slider update must also leave an in-progress drag as an uncommitted preview.
+tool('移动');live.onpointerdown(event(12,200));live.onpointermove(event(24,220))
+const resizeDrag=drag,resizeDraft=JSON.stringify(drag.obj)
+$('heroSize').value='180';$('heroSize').oninput()
+assert.equal(drag,resizeDrag)
+assert.equal(JSON.stringify(drag.obj),resizeDraft)
+assert.equal(JSON.stringify(snapshot()),resizeSnapshot)
+live.onpointercancel();assert.equal(drag,null)
+assert.equal(JSON.stringify(snapshot()),resizeSnapshot)
+
+// The placement footprint must be independent of icon size. All three entry
+// points (click placement, roster drop, moving an existing hero) still snap.
+let referencePlacement
+for(const pct of [40,50,180]){
+  frames=empty();reset();setBounds(pixels)
+  $('heroSize').value=String(pct);$('heroSize').oninput()
+  tool('站位','捷风')
+  live.onpointerdown(event(149,100));live.onpointerup(event(149,100))
+  const placed=frames[0][0].p[0]
+  assert.ok(legalPoint(placed)&&placed[0]>310)
+  live.ondrop({...event(-20,10),preventDefault:noop,dataTransfer:{getData:()=>'捷风'}})
+  const dropped=frames[0][1].p[0]
+  assert.ok(legalPoint(dropped))
+  tool('移动')
+  const [x,y]=screen(placed)
+  live.onpointerdown(event(x/2,y/2));live.onpointermove(event(141,100))
+  assert.ok(drag?.obj)
+  assert.equal(drag.obj.p[0].join(','),'282,200','preview remains unrestricted')
+  live.onpointerup(event(141,100))
+  const moved=frames[0][0].p[0]
+  assert.ok(legalPoint(moved)&&moved[0]<280)
+  const placementResult=JSON.stringify([placed,dropped,moved])
+  if(referencePlacement)assert.equal(placementResult,referencePlacement)
+  else referencePlacement=placementResult
+  $('undo').onclick();assert.equal(frames[0][0].p[0].join(','),placed.join(','))
+  $('redo').onclick();assert.equal(frames[0][0].p[0].join(','),moved.join(','))
+}
+console.log('PASS: resize preserves multi-step coordinates, export, history, selection and routes; fixed click/drop/move snapping')
+$('heroSize').value='50';$('heroSize').oninput()
 for(const [,name] of maps){
   const rgba=radarPixels(fs.readFileSync('assets/maps/'+name.toLowerCase()+'.png'))
   for(let y=0;y<720;y++)for(let x=0;x<720;x++){
