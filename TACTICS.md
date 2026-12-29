@@ -9,7 +9,7 @@
 
 ## 范围与限制
 
-- 内置地图以 1440 × 1440 绘图单位为基准。每米对应原图宽度 × 地图坐标倍率 × 100。按米标注的圆形通过拖动移动落点，矩形由拖动方向确定，铁臂 E 按距离在有效区间内伸缩。尺寸来自下表，包含条目中的近似值。缺少足够数据的技能、旧标注和自定义底图保留示意模式。
+- 内置地图以 1440 × 1440 绘图单位为基准。每米对应原图宽度 × 地图坐标倍率 × 100。按米标注的圆形通过拖动移动落点，矩形由拖动方向确定，铁臂 E 按距离在有效区间内伸缩。尺寸来自下表，包含条目中的近似值。迷核 X 从起点向拖动方向展开 60° 扇形，内置地图固定半径 40 m。旧版迷核 X 的两端点决定扇形朝向。自定义底图按拖动长度示意半径。
 - 视野在地图原始坐标内以 81 条射线检测底图透明区及烟雾圆。底图是二维雷达图，无法精确判断门、箱子、高低差、穿墙或特殊地形。烟内视野按完全遮挡近似。自定义地图没有墙体数据。
 - 每个技能从放置步骤开始计时。17 项有时长的效果在连续复制时累计时间，到期隐藏。编辑态保留标注。没有设定时长的技能按步骤显示，删除或不再复制后消失。没有计算投射飞行、启动前摇、持续伤害、寻路和碰撞。技能覆盖图不裁切墙体，侦测半径为上限。
 - 数据核对日期为 2026-12-28。横向视角参考 [103° 说明](https://www.esportstales.com/valorant/how-to-increase-fps-video-settings)。圆形列为作用半径，条形列为长 × 宽。空白项未建模。
@@ -45,6 +45,7 @@
 | 幻棱C | 6 m | — | — | [Saturate](https://wiki.playvalorant.com/en-us/Saturate) |
 | 捷风C | 3.35 m | — | 2.5 s | [Cloudburst](https://wiki.playvalorant.com/en-us/Cloudburst) |
 | 迷核C | 5.5 m | — | — | [M-pulse](https://wiki.playvalorant.com/en-us/M-pulse) |
+| 迷核X | 半径 40 m，夹角 60° | — | — | [Bassquake](https://wiki.playvalorant.com/en-us/Bassquake) |
 | 迷核E | 4.72 m | 55.5 m | 16.75 s | [Waveform](https://wiki.playvalorant.com/en-us/Waveform) |
 | 海神C | 6 m | — | — | [Storm Surge](https://wiki.playvalorant.com/en-us/Storm_Surge) |
 | 海神E | 4.6 m | 80 m | 19.25 s | [Cove](https://wiki.playvalorant.com/en-us/Cove) |

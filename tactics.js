@@ -57,10 +57,17 @@ strip('铁臂X','Rolling_Thunder',32,18,8)
 strip('铁臂C','Aftershock',10,6)
 strip('猎枭X','Hunter%27s_Fury',66,3.52)
 strip('海神X','Reckoning',34,21,8)
+specs['迷核X']={source:'Bassquake',sector:60,reach:40}
 const lookup=(hero,key)=>custom?null:specs[hero+key]
-const metric=o=>o.metric&&o.t==='技能'?lookup(o.hero,o.key):null
+function metric(o){
+  if(o.t!=='技能')return null
+  // Pre-sector saves contain the two endpoints of the former wall.
+  if(o.hero==='迷核'&&o.key==='X')return specs['迷核X']
+  return o.metric?lookup(o.hero,o.key):null
+}
 function describe(s){
   if(!s)return '示意 · 未校准'
+  if(s.sector)return s.sector+'° 扇形 · '+(custom?'拖动示意半径':'半径 '+s.reach+' m')
   const size=s.r?(s.note||'')+'半径 '+s.r+' m'+(s.inner?' · 内圈 '+s.inner+' m':''):
     (s.min<s.length?s.min+'–':'')+s.length+' × '+s.width+' m'+(s.offset?' · 前移 '+s.offset+' m':'')
   return size+(s.cast?' · 施放 '+s.cast+' m':'')+(s.life?' · '+s.life+' s':'')
@@ -69,7 +76,27 @@ function stripSize(s,d){
   const k=geo().ppm
   return [s.offset*k,Math.max(s.min*k,Math.min(s.length*k,d-s.offset*k)),s.width*k]
 }
+function sectorGeometry(s,x,y,u,v){
+  const axis=Math.atan2(v-y,u-x),half=s.sector*Math.PI/360
+  const radius=custom?Math.hypot(u-x,v-y):s.reach*geo().ppm
+  return {axis,half,radius}
+}
+function drawSector(c,s,x,y,u,v){
+  if(x===u&&y===v)return
+  const {axis,half,radius}=sectorGeometry(s,x,y,u,v)
+  c.save()
+  c.translate(x,y);c.rotate(axis)
+  c.beginPath();c.moveTo(0,0);c.arc(0,0,radius,-half,half);c.closePath()
+  c.globalAlpha=.18;c.fill()
+  c.globalAlpha=.85;c.lineWidth=4;c.stroke()
+  for(let i=1;i<=4;i++){
+    c.beginPath();c.arc(0,0,radius*i/4,-half,half)
+    c.globalAlpha=.3+i*.16;c.lineWidth=3+i;c.stroke()
+  }
+  c.restore()
+}
 function drawMetric(c,o,s,x,y,u,v){
+  if(s.sector)return drawSector(c,s,x,y,u,v)
   const k=geo().ppm
   c.lineWidth=3
   if(s.r){
@@ -88,6 +115,13 @@ function drawMetric(c,o,s,x,y,u,v){
 }
 function inMetric(o,s,x,y){
   const [a,b]=o.p[0],[u,v]=o.p.at(-1)
+  if(s.sector){
+    if(a===u&&b===v)return false
+    const {axis,half,radius}=sectorGeometry(s,a,b,u,v)
+    const d=Math.hypot(x-a,y-b)
+    const forward=(x-a)*Math.cos(axis)+(y-b)*Math.sin(axis)
+    return d<=radius+1e-7&&forward>=d*Math.cos(half)-1e-7
+  }
   if(s.r)return Math.hypot(x-a,y-b)<=s.r*geo().ppm+4
   const d=Math.hypot(u-a,v-b)||1,[gap,len,width]=stripSize(s,d)
   const along=((x-a)*(u-a)+(y-b)*(v-b))/d

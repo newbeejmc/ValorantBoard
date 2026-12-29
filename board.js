@@ -159,7 +159,7 @@ function setAgent(name){
   box.replaceChildren()
   for(const [slot,[label,shape]] of Object.entries(selected.skills)){
     const b=button(box,slot+' '+label,()=>useSkill(slot))
-    b.title=name==='海神'&&slot==='Q'?'狂潮 · 随鼠标引导，最长 60 '+(custom?'格':'m'):describe(lookup(name,slot))
+    b.title=shape==='扇'?describe(specs[name+slot]):name==='海神'&&slot==='Q'?'狂潮 · 随鼠标引导，最长 60 '+(custom?'格':'m'):describe(lookup(name,slot))
   }
 }
 function useSkill(slot){
@@ -168,7 +168,7 @@ function useSkill(slot){
   key=slot
   highlight('buttons','CQEX'.indexOf(slot))
   const [label,shape]=selected.skills[key]
-  const spec=lookup(hero,key)
+  const spec=shape==='扇'?specs[hero+key]:lookup(hero,key)
   if(hero==='海神'&&key==='Q'){
     $('measure').textContent='水墙 · 最长 60 '+(custom?'格（示意）':'m')+' · 15 s'
     return statusText('狂潮 · 点击起点，移动鼠标引导，再次点击完成 · Esc 取消')
@@ -294,7 +294,7 @@ function drawSkill(c,o,x,y,u,v){
   c.beginPath();c.arc(x,y,25,0,Math.PI*2);c.fill()
   c.fillStyle='#121417';c.font='bold 30px system-ui';c.fillText(o.key,x,y)
   c.fillStyle='#fff';c.strokeStyle='#141519';c.lineWidth=6;c.font='bold 23px system-ui'
-  const text=o.hero+' · '+label+(spec?.r?' '+spec.r+'m':'')
+  const text=o.hero+' · '+label+(spec?.sector?(custom?' 60°':' 40m·60°'):spec?.r?' '+spec.r+'m':'')
   c.strokeText(text,x,y+43,200);c.fillText(text,x,y+43,200)
 }
 function draw(c,o){
@@ -550,7 +550,7 @@ live.onpointerup=e=>{
   if(obj.t==='技能'&&index===undefined){
     const [x,y]=obj.p[0],[u,v]=obj.p.at(-1)
     if(Math.hypot(u-x,v-y)<8){
-      if(metric(obj)?.length||!metric(obj)&&['墙','线'].includes(skillMeta(obj)[1]))return statusText('请拖动绘制技能方向')
+      if(metric(obj)?.sector||metric(obj)?.length||!metric(obj)&&['墙','线'].includes(skillMeta(obj)[1]))return statusText('请拖动绘制技能方向')
       obj.p=[obj.p[0]]
     }
   }

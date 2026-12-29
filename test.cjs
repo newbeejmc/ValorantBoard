@@ -91,13 +91,43 @@ const broken=JSON.parse(JSON.stringify(snapshot()))
 broken.frames[0][0].key='Z'
 assert.throws(()=>restore(broken))
 // Verify the map scale, orientation gestures, sight blockers and timeline.
-assert.equal(Object.keys(specs).length,51)
+assert.equal(Object.keys(specs).length,52)
 assert.equal(Object.values(specs).filter(s=>s.r).length,45)
-assert.equal(frames[0].filter(o=>metric(o)).length,51)
+assert.equal(frames[0].filter(o=>metric(o)).length,52)
 assert.equal(lookup('炼狱','E').r,4.15)
 assert.equal(lookup('奇乐','X').r,32.5)
 assert.equal(lookup('猎枭','Q').inner,1.5)
 assert.equal(lookup('铁臂','X').width,18)
+const bass=frames[0].find(o=>o.hero==='迷核'&&o.key==='X')
+assert.equal(skillMeta(bass)[1],'扇')
+assert.equal(metric(bass).sector,60)
+assert.equal(metric({...bass,metric:false}).reach,40)
+const wave={...bass,p:[[700,700],[720,700]]}
+for(let i=0;i<maps.length;i++){
+  map=i
+  const r=40*geo().ppm
+  const inside=(angle,d)=>inMetric(wave,metric(wave),700+d*Math.cos(angle),700+d*Math.sin(angle))
+  assert.ok(inside(0,r)&&inside(Math.PI/6,r)&&inside(-Math.PI/6,r))
+  assert.ok(!inside(0,r+1)&&!inside(.53,r/2)&&!inside(Math.PI,r/2))
+  for(const view of [0,1]){
+    side=view
+    const arcs=[]
+    const c=ctx('ink')
+    c.arc=(...args)=>arcs.push(args)
+    draw(c,wave)
+    assert.ok(arcs.some(a=>a[2]===r&&Math.abs(a[4]-a[3]-Math.PI/3)<1e-7))
+    c.arc=noop
+    const [x,y]=screen(wave.p[0]),[u,v]=screen(wave.p[1])
+    const g=sectorGeometry(metric(wave),x,y,u,v)
+    assert.ok(Math.abs(Math.cos(g.axis)-(u-x)/20)<1e-7)
+  }
+}
+map=0;side=0
+custom='sample'
+assert.ok(inMetric(wave,metric(wave),719,700))
+assert.ok(!inMetric(wave,metric(wave),721,700))
+custom=''
+console.log('PASS: Bassquake 40 m / 60 degrees, all maps, both sides, legacy saves, custom image')
 const solid=lookup('铁臂','E')
 assert.equal(stripSize(solid,9999)[1],56*geo().ppm)
 assert.equal(stripSize(solid,1)[1],8*geo().ppm)
