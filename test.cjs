@@ -143,9 +143,9 @@ live.onpointerdown({...event(100,100),shiftKey:true});live.onpointerup(event(180
 assert.equal(frames[0][0].angle,0)
 useSkill('C')
 live.onpointerdown(event(50,50));live.onpointerup(event(90,90))
-assert.equal(frames[0][1].p.length,1)
-assert.equal(inMetric(frames[0][1],lookup('捷风','C'),180+3.35*geo().ppm,180),true)
-assert.equal(inMetric(frames[0][1],lookup('捷风','C'),180+5*geo().ppm,180),false)
+assert.equal(frames[0][1].p.length,2)
+assert.ok(pathHit(frames[0][1],180+3.35*geo().ppm,180))
+assert.ok(!pathHit(frames[0][1],180+5*geo().ppm,180))
 assert.equal(ray(100,100,0,500,[[250,100,40]]),110)
 mask[50*720+90]=1
 assert.ok(ray(100,100,0,500,[])<=82)
@@ -417,6 +417,12 @@ for(const [,name] of maps){
     }
   }
   assert.ok(checked>100,name)
+  mask=new Uint8Array(720*720)
+  for(let i=0;i<mask.length;i++)mask[i]=pixels[4*i+3]<100?1:0
+  const from=snapPoint([720,720])
+  const reflected=traceBolt(from,[from[0]+1000,from[1]],2)
+  assert.ok(reflected.length>=3&&reflected.length<=4,name)
+  assert.ok(reflected.every(([x,y])=>!mask[(y>>1)*720+(x>>1)]),name)
 }
 console.log('PASS: free drag, release snapping on 13 radars, fast drag, drop, resize, restore, detour')
 
@@ -525,6 +531,61 @@ assert.equal(hit(pos(event(200,220))),2)
 removePicked();assert.equal(frames[0].length,2)
 $('undo').onclick();assert.equal(frames[0].length,3)
 console.log('PASS: 15 icon sizes, skill hit area, spike and warning placement, restore, move, delete, undo')
+{
+  frames=empty();reset();choose(0)
+  for(const side of [0,1]){
+    flip(side)
+    mask=new Uint8Array(720*720)
+    for(let y=0;y<720;y++){
+      mask[y*720+99]=1
+      mask[y*720+200]=1
+    }
+    const mouse=p=>event(...screen(p).map(v=>v/2))
+    for(const [name,k,n] of [['猎枭','Q',0],['猎枭','Q',1],['猎枭','E',2],['霓虹','Q',1],['钛狐','Q',1],['钢锁','X',1],['夜露','Q',1]]){
+      tool('站位',name);useSkill(k)
+      $('bounceCount').value=String(n)
+      live.onpointerdown(mouse([300,700]));live.onpointermove(mouse([760,700]));preview()
+      const previewPath=JSON.stringify(drag.obj.p)
+      live.onpointerup(mouse([760,700]))
+      const o=frames[0].at(-1)
+      assert.equal(JSON.stringify(o.p),previewPath)
+      assert.equal(o.p.length,n+2,name+k)
+      assert.equal(o.p[1][0],399)
+      if(n===2)assert.equal(o.p[2][0],200)
+      assert.equal(impacts(o).length,name==='霓虹'?2:1)
+      assert.ok(pathHit(o,350,700))
+      if(name==='钢锁')assert.ok(wallLength(o)<=40.0001)
+    }
+    const oblique=traceBolt([300,700],[500,800],1)
+    assert.ok(oblique[2][0]<oblique[1][0]&&oblique[2][1]>oblique[1][1])
+    tool('站位','猎枭');useSkill('E')
+    live.onpointerdown(mouse([300,700]))
+    window.onkeydown({key:'Escape',preventDefault:noop})
+    assert.equal(drag,null)
+  }
+  restore(JSON.parse(JSON.stringify(snapshot())))
+  const bad=JSON.parse(JSON.stringify(snapshot()))
+  bad.frames[0][0].bounces=3;assert.throws(()=>restore(bad))
+  frames=empty();reset()
+  for(const id of ['捷风C','黑梦C','猎枭C','钛狐C','盖可X','斯凯Q']){
+    tool('站位',id.slice(0,-1));useSkill(id.at(-1))
+    clickAt(180,180);live.onpointermove(event(210,180));clickAt(210,230)
+    const o=frames[0].at(-1)
+    assert.ok(o.guided);assert.equal(o.p.length,3)
+    assert.ok(pathHit(o,...o.p[1]))
+    assert.deepEqual(o.p.at(-1),pos(event(210,230)))
+  }
+  const smoke=frames[0][0],originalRay=ray
+  let smokeCenter
+  ray=(x,y,a,d,smokes)=>{smokeCenter=smokes[0].slice(0,2);return d}
+  $('sight').checked=true
+  drawSight(ctx('ink'),[smoke,{t:'站位',p:[snapPoint([720,720])],color:colors[0]}])
+  ray=originalRay
+  assert.deepEqual(smokeCenter,smoke.p.at(-1))
+  restore(JSON.parse(JSON.stringify(snapshot())))
+  assert.equal(frames[0][0].p.length,3)
+}
+console.log('PASS: real radar reflections, 0/1/2 bounces, flipped aim, double stun, six guided paths, smoke endpoint and saves')
 const samples=[]
 for(const n of [110,510,1010]){
   frames[step]=synthetic(n-10)

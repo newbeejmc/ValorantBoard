@@ -172,6 +172,21 @@ function useSkill(slot){
   const spec=shape==='扇'?specs[hero+key]:lookup(hero,key)
   const hint=skillHint(hero,key),s=specialSkills[hero+key]
   $('measure').textContent=selected.skills[key][2]+' · '+hint
+  if(s?.type==='bounce'){
+    const panel=$('bouncePanel')
+    panel.hidden=!s.optional||!!custom
+    if(!panel.hidden){
+      const previous=Number($('bounceCount').value)||0
+      $('bounceCount').replaceChildren()
+      for(let i=0;i<=s.count;i++){
+        const option=document.createElement('option')
+        option.value=String(i);option.textContent=i+' 次'
+        $('bounceCount').append(option)
+      }
+      $('bounceCount').value=String(Math.min(s.count,previous))
+    }
+    return statusText(label+' · 单击标落点，拖动瞄准，拖得越远飞得越远'+(custom?' · 自定义图仅示意直线':' · 按二维墙面反弹'))
+  }
   if(s?.type==='guide'||s?.type==='flight')return statusText(label+' · 点击起点，移动鼠标引导，再次点击完成 · Esc 取消')
   if(s)return statusText(label+' · '+hint+(shape==='点'?' · 点击放置':s.type==='divide'?' · Esc 取消':' · 拖动定向'))
   $('sizeBox').hidden=!!spec||!['烟','区'].includes(shape)
@@ -179,10 +194,10 @@ function useSkill(slot){
   statusText(hero+' · '+label+'　'+({烟:'点击放烟或拖动调半径',区:'点击放置或拖动调整范围',点:'点击标记目标',线:'拖动绘制方向',墙:'拖动绘制作用线'})[shape]+' · 示意')
 }
 function tool(t,h=''){
-  if(drag?.guiding||drag?.anchor)cancel()
+  if(drag?.guiding||drag?.anchor||drag?.bolt)cancel()
   const updatePlants=(t==='安包')!==(mode==='安包')
   pick(null)
-  key='';$('measure').textContent=''
+  key='';$('measure').textContent='';$('bouncePanel').hidden=true
   if(h&&selected?.name!==h)setAgent(h)
   highlight('buttons',-1);$('sizeBox').hidden=true
   mode=t;hero=h;$('orient').classList.toggle('active',t==='朝向');highlight('tools',tools.indexOf(t))
@@ -251,12 +266,40 @@ function finishGuide(p){
   commit([...frames[step],obj])
   statusText(skillMeta(obj)[0]+' · 已放置 '+(distance/guideScale()).toFixed(1)+(custom?' 格':' m')+' · 点击可再次释放')
 }
+function drawTrajectory(c,o){
+  const s=special(o),spec=impactSpec(o)
+  c.save()
+  if(skillId(o)==='钢锁X'&&!custom){
+    c.beginPath();c.moveTo(...screen(o.p[0]))
+    for(const p of o.p.slice(1))c.lineTo(...screen(p))
+    c.lineWidth=6*geo().ppm;c.globalAlpha=.2;c.stroke();c.globalAlpha=1
+  }
+  drawGuide(c,o)
+  for(const p of impacts(o)){
+    const [x,y]=screen(p)
+    c.beginPath()
+    if(spec)drawMetric(c,o,spec,x,y,x,y)
+    drawBadge(c,o,x,y,spec)
+  }
+  if(s.type==='bounce'){
+    for(let i=1;i<o.p.length-1;i++){
+      const [x,y]=screen(o.p[i])
+      c.beginPath();c.arc(x,y,s.both?heroRadius()+3:7,0,Math.PI*2)
+      c.lineWidth=3;c.strokeStyle='#fff';c.stroke()
+    }
+    if(drag?.bolt&&drag.obj===o){
+      const length=o.p.slice(1).reduce((d,p,i)=>d+Math.hypot(p[0]-o.p[i][0],p[1]-o.p[i][1]),0)
+      statusText(skillMeta(o)[0]+' · '+(length/guideScale()).toFixed(1)+(custom?' 格 · 直线示意':' m · 反弹 '+Math.max(0,o.p.length-2)+' / '+o.bounces+' 次')+' · 松开确认')
+    }
+  }
+  c.restore()
+}
 function drawGuide(c,o){
   c.save()
   const [x,y]=screen(o.p[0]),[u,v]=screen(o.p.at(-1))
   c.beginPath();c.moveTo(x,y)
   for(let i=1;i<o.p.length;i++)c.lineTo(...screen(o.p[i]))
-  const flight=special(o).flight||special(o).type==='flight'
+  const flight=special(o).flight||special(o).type!=='guide'
   if(flight)c.setLineDash([10,10])
   c.strokeStyle='#10172abb';c.lineWidth=14;c.stroke()
   c.strokeStyle=c.fillStyle;c.lineWidth=flight?5:9;c.stroke();c.setLineDash([])
@@ -275,6 +318,7 @@ function drawGuide(c,o){
 }
 function drawSkill(c,o,x,y,u,v){
   if(drawnSegments(o))return drawSegments(c,o,x,y,u,v)
+  if(o.bounces!==undefined||o.guided&&special(o)?.type==='flight')return drawTrajectory(c,o)
   if(isGuided(o)&&o.guided)return drawGuide(c,o)
   const [label,shape]=skillMeta(o)
   const d=Math.hypot(u-x,v-y)
@@ -296,6 +340,11 @@ function drawSkill(c,o,x,y,u,v){
     }
     c.stroke()
   }
+  drawBadge(c,o,x,y,spec)
+}
+function drawBadge(c,o,x,y,spec){
+  const label=skillMeta(o)[0]
+  c.save()
   // Point effects use distinct silhouettes without implying a measured radius.
   const effect=skillMeta(o)[2],radius=heroRadius()
   const base=effect==='闪光'||effect==='致盲'?34:
@@ -320,6 +369,7 @@ function drawSkill(c,o,x,y,u,v){
   c.fillStyle='#fff';c.strokeStyle='#141519';c.lineWidth=4;c.font='bold '+Math.min(23,radius+4)+'px system-ui'
   const text=o.hero+' · '+label+(spec?.sector?(' '+(!custom&&spec.reach?spec.reach+'m·':'')+spec.sector+'°'):spec?.r?' '+spec.r+'m':'')
   c.strokeText(text,x,y+radius+15,200);c.fillText(text,x,y+radius+15,200)
+  c.restore()
 }
 function draw(c,o){
   const [x,y]=screen(o.p[0]), [u,v]=screen(o.p.at(-1))
@@ -432,6 +482,7 @@ function hit([x,y],skipActors=false){
     if(o.t==='技能'){
       const shape=skillMeta(o)[1]
       if(Math.hypot(x-a,y-b)<heroRadius()+4)return true
+      if(o.bounces!==undefined||o.guided&&special(o)?.type==='flight')return pathHit(o,x,y)
       if(shape==='点'&&!metric(o)&&!drawnSegments(o))return false
       if(drawnSegments(o))return skillSegments(o).some(line=>onSegment([x,y],line,12))
       if(metric(o))return inMetric(o,metric(o),x,y)
@@ -518,6 +569,11 @@ live.onpointerdown=e=>{
     }
     drag={obj}
     if(special(obj)?.type==='divide')drag.anchor=true
+    const s=special(obj)
+    if(s?.type==='bounce'){
+      drag.bolt=true
+      obj.bounces=custom?0:s.optional?Number($('bounceCount').value):s.count
+    }
     if(isGuided(obj)){
       obj.guided=true
       drag.guiding=true;drag.distance=0
@@ -530,6 +586,12 @@ live.onpointerdown=e=>{
 live.onpointermove=e=>{
   if(!drag&&mode==='安包'&&playhead===null)plantHint(pos(e))
   if(!drag||drag.id!==e.pointerId)return
+  if(drag.bolt){
+    const o=drag.obj,s=special(o)
+    o.p=traceBolt(o.p[0],pos(e),o.bounces,!custom&&s.max?s.max*geo().ppm:Infinity)
+    if(!raf)raf=requestAnimationFrame(preview)
+    return
+  }
   if(drag.guiding){
     extendGuide(pos(e))
     if(!raf)raf=requestAnimationFrame(preview)
@@ -561,6 +623,19 @@ function cancel(){
 }
 live.onpointerup=e=>{
   if(!drag||drag.id!==e.pointerId)return
+  if(drag.bolt){
+    live.onpointermove(e)
+    const {obj}=drag,[x,y]=obj.p[0],[u,v]=pos(e)
+    if(Math.hypot(x-u,y-v)<8){
+      obj.p=[[x,y]]
+      delete obj.bounces
+      if(skillId(obj)==='钢锁X')obj.bounces=0
+    }else if(obj.p.length<2){
+      cancel();return statusText('请从地图内的空地开始瞄准')
+    }
+    preview();commit([...frames[step],obj]);pick(obj)
+    return
+  }
   if(drag.guiding){
     const p=pos(e)
     const [x,y]=drag.obj.p[0]
@@ -605,7 +680,7 @@ live.onpointerup=e=>{
 live.onlostpointercapture=()=>{if(drag&&!drag.following)cancel()}
 live.onpointercancel=()=>{if(drag)cancel()}
 live.oncontextmenu=e=>{
-  if(drag?.guiding||drag?.anchor){e.preventDefault();cancel();statusText('已取消施放')}
+  if(drag?.guiding||drag?.anchor||drag?.bolt){e.preventDefault();cancel();statusText('已取消施放')}
 }
 live.ondragover=e=>e.preventDefault()
 live.ondrop=e=>{
@@ -653,6 +728,8 @@ function restore(d){
         if(typeof o.id!=='string'||!o.id||o.id.length>100||ids.has(o.id))throw Error()
         ids.add(o.id)
       }
+      if(o.bounces!==undefined&&(special(o)?.type!=='bounce'||!Number.isInteger(o.bounces)||
+        o.bounces<0||o.bounces>special(o).count||o.p.length>o.bounces+2))throw Error()
       if(o.metric!==undefined&&typeof o.metric!=='boolean')throw Error()
       if(o.t==='技能'){
         if(!/^[CQEX]$/.test(o.key)||!skillMeta(o)||!Number.isFinite(o.radius)||o.radius<=0||o.radius>500)throw Error()
@@ -702,10 +779,10 @@ $('library').onclick=$('saves').onclick=()=>browse('library')
 $('close').onclick=()=>dialog.close()
 $('help').onclick=()=>{
   show('使用说明')
-  $('list').textContent='棋子与技能图标可按 10% 调节，默认 50%。缩放只改变显示及点击范围，拖放和推演使用固定站位判定。爆能器和警告可自由放置，安包仍需放在包区。\n星礈 X 先点锚点，再点第二点定向。霓虹 C 从站位拖出双墙。技能按英雄配色。\n不死鸟 C 火墙与海神 Q 狂潮：点击起点后移动鼠标，第二次点击结束。也可按住拖画。按 Esc 或右键取消。内置地图火墙上限 21 米，狂潮上限 60 米。\n编辑器左上角可直接切图。移动工具点选后按 Delete 删除，Esc 取消选择。测距工具拖出直线，安包工具点击金色区域。自定义底图不提供测距、安包与屏障。\n选英雄后按 C / Q / E / X。标有米数的技能按内置地图比例放置，圆形拖动改变落点，直线拖动定向。自定义图和未校准技能用示意。\n按住 Shift 拖动棋子或选朝向工具，视野近似遮挡，不含高低差。\n复制步骤再移动同一棋子。每步设置过渡秒数，最后一步停留。拖动时间轴预览，点击编辑本步返回。\n选地图和视角后开始推演。底图加载失败时可导入本地图片。\n拖动英雄上图，或点击英雄再点地图。右键英雄收藏。\n移动工具优先拖动棋子，按 Alt 可选下方标注。滚轮缩放，中键平移，点击百分比复位。\n复制到下一步后调整站位，播放会跳过空步骤。\nCtrl + Z 撤销，Ctrl + Y 重做。讲解册打开后用方向键翻页。\n本机保存受浏览器容量限制，重要战术请导出 JSON 备份。'
+  $('list').textContent='猎枭 Q/E 和钛狐 Q 可选反弹次数，按下确定起点，拖动控制方向和总路程，松开确认。霓虹 Q、钢锁 X、夜露 Q 自动反弹一次。地图按二维近似。\n捷风 C、黑梦 C、猎枭 C、钛狐 C、斯凯 Q、盖可 X 点击起点，移动引导，再点一次完成。\n棋子与技能图标可按 10% 调节，默认 50%。缩放只改变显示及点击范围，拖放和推演使用固定站位判定。爆能器和警告可自由放置，安包仍需放在包区。\n星礈 X 先点锚点，再点第二点定向。霓虹 C 从站位拖出双墙。技能按英雄配色。\n不死鸟 C 火墙与海神 Q 狂潮：点击起点后移动鼠标，第二次点击结束。也可按住拖画。按 Esc 或右键取消。内置地图火墙上限 21 米，狂潮上限 60 米。\n编辑器左上角可直接切图。移动工具点选后按 Delete 删除，Esc 取消选择。测距工具拖出直线，安包工具点击金色区域。自定义底图不提供测距、安包与屏障。\n选英雄后按 C / Q / E / X。标有米数的技能按内置地图比例放置，圆形拖动改变落点，直线拖动定向。自定义图和未校准技能用示意。\n按住 Shift 拖动棋子或选朝向工具，视野近似遮挡，不含高低差。\n复制步骤再移动同一棋子。每步设置过渡秒数，最后一步停留。拖动时间轴预览，点击编辑本步返回。\n选地图和视角后开始推演。底图加载失败时可导入本地图片。\n拖动英雄上图，或点击英雄再点地图。右键英雄收藏。\n移动工具优先拖动棋子，按 Alt 可选下方标注。滚轮缩放，中键平移，点击百分比复位。\n复制到下一步后调整站位，播放会跳过空步骤。\nCtrl + Z 撤销，Ctrl + Y 重做。讲解册打开后用方向键翻页。\n本机保存受浏览器容量限制，重要战术请导出 JSON 备份。'
 }
 window.onkeydown=e=>{
-  if(e.key==='Escape'&&(drag?.guiding||drag?.anchor)){e.preventDefault();cancel();statusText('已取消施放');return}
+  if(e.key==='Escape'&&(drag?.guiding||drag?.anchor||drag?.bolt)){e.preventDefault();cancel();statusText('已取消施放');return}
   if(dialog.open||$('editor').hidden||drag||['SELECT','INPUT'].includes(e.target.tagName)||e.isComposing)return
   if(e.key==='Escape'){pick(null);return}
   if(e.key==='Delete'&&picked&&!e.repeat){e.preventDefault();removePicked();return}

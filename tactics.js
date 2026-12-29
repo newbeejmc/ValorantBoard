@@ -208,7 +208,7 @@ function drawSight(c,list){
       for(const segment of skillSegments(o))walls.push(segment)
     }
     if(o.t!=='烟雾'&&!(o.t==='技能'&&skillMeta(o)[1]==='烟'))continue
-    const [x,y]=o.p[0],[u,v]=o.p.at(-1)
+    const [x,y]=o.guided?o.p.at(-1):o.p[0],[u,v]=o.p.at(-1)
     smokes.push([x,y,metric(o)?.r*geo().ppm||Math.hypot(u-x,v-y)||o.radius||78])
   }
   const spread=(+$('fov').value||103)*Math.PI/180
@@ -413,6 +413,18 @@ function bindTimeline(){
 // Shared raw coordinates for rendering, selection and sight occlusion.
 const skillId=o=>o?.t==='技能'?o.hero+o.key:''
 const specialSkills={
+  猎枭Q:{type:'bounce',count:2,optional:true},
+  猎枭E:{type:'bounce',count:2,optional:true},
+  钛狐Q:{type:'bounce',count:1,optional:true},
+  霓虹Q:{type:'bounce',count:1,both:true},
+  钢锁X:{type:'bounce',count:1,max:40,r:6.5},
+  夜露Q:{type:'bounce',count:1},
+  捷风C:{type:'flight',tip:'引导烟雾 · 终点半径 3.35 m'},
+  黑梦C:{type:'flight',max:25,life:2.5,tip:'搜索路线示意'},
+  猎枭C:{type:'flight',life:7,tip:'遥控无人机 · 7 s'},
+  钛狐C:{type:'flight',life:6,r:16,tip:'遥控无人机 · 脉冲半径 16 m'},
+  斯凯Q:{type:'flight',life:6,tip:'遥控路线 · 终点半径 3.5 m'},
+  盖可X:{type:'flight',life:6,tip:'遥控路线 · 终点半径 5 m'},
   铁臂Q:{type:'point',tip:'穿墙闪光 · 施放 35 m',cast:35},
   零E:{type:'point',tip:'摄像头 · 施放 20 m',cast:20},
   零X:{type:'point',tip:'选择遗体 · 施放 18 m',cast:18},
@@ -437,6 +449,9 @@ const special=o=>specialSkills[skillId(o)]
 function skillHint(name,key){
   const s=specialSkills[name+key]
   if(!s)return describe(specs[name+key]?.sector?specs[name+key]:lookup(name,key))
+  if(s.type==='bounce')return (s.optional?'可选 0–':'碰墙反弹 ')+s.count+' 次'+
+    (s.both?' · 两次震荡':'')+(s.max&&!custom?' · 最长 '+s.max+' m':'')+
+    (lookup(name,key)?.r?' · 半径 '+lookup(name,key).r+' m':'')
   if(s.max)return '鼠标引导 · 最长 '+s.max+(custom?' 格（示意）':' m')+' · '+s.life+' s'
   return custom?s.tip.replaceAll(' m',' 格')+' · 示意':s.tip
 }
@@ -495,4 +510,59 @@ function drawSegments(c,o,x,y,u,v){
     c.fillRect(-7,-7,14,14);c.strokeRect(-7,-7,14,14)
   }
   c.restore()
+}
+
+// Work in the same raw 1440-unit coordinate space as the sight mask.
+// Estimate the wall normal over neighbouring pixels to smooth diagonal edges.
+function wallNormal(x,y,dx,dy){
+  let nx=0,ny=0
+  for(let j=-3;j<=3;j++)for(let i=-3;i<=3;i++){
+    const a=(x>>1)+i,b=(y>>1)+j
+    if(i*i+j*j<=10&&a>=0&&a<720&&b>=0&&b<720&&mask[b*720+a]){
+      nx+=i;ny+=j
+    }
+  }
+  const length=Math.hypot(nx,ny)
+  if(nx*dx+ny*dy<=length*.05)return [dx,dy]
+  return [nx/length,ny/length]
+}
+function traceBolt(start,target,count,cap=Infinity){
+  const path=[start]
+  let [x,y]=start,dx=target[0]-x,dy=target[1]-y
+  const distance=Math.hypot(dx,dy)
+  if(!distance)return path
+  dx/=distance;dy/=distance
+  let left=Math.min(distance,cap)
+  const blocked=(x,y)=>!custom&&mask?.[(y>>1)*720+(x>>1)]
+  const inside=(x,y)=>x>=0&&x<S&&y>=0&&y<S
+  if(!inside(x,y)||blocked(x,y))return path
+  while(left>1e-6){
+    const step=Math.min(1,left),u=x+step*dx,v=y+step*dy
+    if(!inside(u,v))break
+    if(blocked(u,v)){
+      if(!count||Math.hypot(x-path.at(-1)[0],y-path.at(-1)[1])<1)break
+      // Centre on the free side so a one-pixel wall has a nonzero normal.
+      const [nx,ny]=wallNormal(x,y,dx,dy),dot=dx*nx+dy*ny
+      dx-=2*dot*nx;dy-=2*dot*ny
+      path.push([x,y]);count--
+    }else{
+      x=u;y=v;left-=step
+    }
+  }
+  if(Math.hypot(x-path.at(-1)[0],y-path.at(-1)[1])>1e-6)path.push([x,y])
+  return path
+}
+function impactSpec(o){
+  const s=special(o)
+  return metric(o)||(!custom&&s?.r?{r:s.r}:null)
+}
+function impacts(o){
+  return special(o)?.both&&o.p.length>2?o.p.slice(1):[o.p.at(-1)]
+}
+function pathHit(o,x,y){
+  const r=impactSpec(o)?.r*geo().ppm||heroRadius()
+  if(impacts(o).some(([a,b])=>Math.hypot(a-x,b-y)<=r+4))return true
+  const width=skillId(o)==='钢锁X'&&!custom?3*geo().ppm:10
+  for(let i=1;i<o.p.length;i++)if(onSegment([x,y],[o.p[i-1],o.p[i]],width))return true
+  return false
 }

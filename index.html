@@ -27,7 +27,8 @@
 <div class="row layers"><label><input type="checkbox" id="plants">安包区</label><label><input type="checkbox" id="barriers">经济阶段屏障</label></div>
 <small id="legend" hidden><span>进攻</span> · <span>防守</span>　位置为<span id="precision"></span></small>
 <div id="skills" hidden><b id="agentName"></b><div id="buttons"></div>
-<small id="measure"></small><label id="sizeBox" hidden>示意半径 <output id="size">5</output> 格<input id="radius" type="range" min="1" max="30" value="5"></label></div>
+<small id="measure"></small>
+<label id="bouncePanel" hidden>反弹次数　<select id="bounceCount" aria-label="反弹次数"></select></label><label id="sizeBox" hidden>示意半径 <output id="size">5</output> 格<input id="radius" type="range" min="1" max="30" value="5"></label></div>
 <h3>时间轴</h3><div id="steps"></div>
 <div class="row"><output id="time">0 / 0 s</output><select id="rate" aria-label="播放速度"><option value=".25">0.25×</option><option value=".5">0.5×</option><option value="1" selected>1×</option><option value="1.5">1.5×</option><option value="2">2×</option></select></div>
 <input type="range" id="scrub" min="0" step="0.01" value="0" aria-label="推演时间">

@@ -109,3 +109,10 @@
 - 星礈 X 单击确定锚点，移动预览，再单击定向。也可以拖动一次完成。右键或 Esc 取消。
 - 不死鸟 C、海神 Q、斯凯 E、遐思 X 可点击后跟随鼠标，再次点击完成。实线为墙体，虚线为飞行路径。遐思 X 仅示意引导轨迹。雷兹 C/X、斯凯 Q、盖可 X 标注最终作用区域。
 - 颜色为人工选取的英雄代表色，阵营仍由棋子表示。技能提示中标明示意的项目不用于精确测距。闪光、治疗等图标表示作用点，不推算实际命中。自定义底图无真实比例。
+
+## 轨迹与反弹
+
+- [雷击箭](https://wiki.playvalorant.com/en-us/Shock_Bolt) 和 [寻敌箭](https://wiki.playvalorant.com/en-us/Recon_Bolt) 可选 0、1、2 次反弹。[钛狐 Q](https://wiki.playvalorant.com/en-us/Special_Delivery) 可选 0、1 次。按下确定起点，拖动决定初始方向和总路程，松手确认。直接点击只标记落点。
+- [霓虹 Q](https://wiki.playvalorant.com/en-us/Relay_Bolt) 反弹后在两处画出震荡范围。[钢锁 X](https://wiki.playvalorant.com/en-us/Annihilation) 最多反弹一次，总长上限 40 m，路径半径 3 m，终点半径 6.5 m。[夜露 Q](https://wiki.playvalorant.com/en-us/Blindside) 示意碰墙后的闪光位置。白环表示折返点。遇到下一面墙且次数用尽时，轨迹在该处停止。
+- [捷风 C](https://wiki.playvalorant.com/en-us/Cloudburst)、[黑梦 C](https://wiki.playvalorant.com/en-us/Prowler)、[猎枭 C](https://wiki.playvalorant.com/en-us/Owl_Drone)、[钛狐 C](https://wiki.playvalorant.com/en-us/Stealth_Drone)、[斯凯 Q](https://wiki.playvalorant.com/en-us/Trailblazer)、[盖可 X](https://wiki.playvalorant.com/en-us/Thrash) 可按住拖动，或点击起点后移动鼠标，再点击确认。按 Esc 或右键取消。黑梦按无追踪时的初始速度和搜索时间估算 25 m。引导轨迹由用户规划，未模拟自动追敌与避障。
+- 反弹根据二维雷达透明边界和邻域墙面方向估算。拖动距离代替蓄力与抛物线，无法识别高度、箱顶、地面反弹和动态掩体。自定义图仅画直线。移动已保存的轨迹会整体平移，改变发射点后请重新瞄准。
