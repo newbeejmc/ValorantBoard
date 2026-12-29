@@ -311,6 +311,50 @@ for(const [,name] of maps){
 }
 console.log('PASS: free drag, release snapping on 13 radars, fast drag, drop, resize, restore, detour')
 
+
+// High Tide: click once, release capture, follow the cursor and finish on the second click.
+const wallLength=o=>o.p.slice(1).reduce((sum,p,i)=>sum+metres(o.p[i],p),0)
+const clickAt=(x,y)=>{
+  live.onpointerdown(event(x,y));live.onpointerup(event(x,y));live.onlostpointercapture()
+}
+for(let i=0;i<maps.length;i++){
+  choose(i);flip(i%2);frames=empty();reset()
+  tool('站位','海神');useSkill('Q')
+  clickAt(180,180)
+  assert.ok(drag.following)
+  live.onpointermove(event(380,180))
+  live.onpointermove(event(380,480))
+  preview()
+  assert.ok(Math.abs(drag.distance/geo().ppm-60)<1e-7)
+  const tip=drag.obj.p.at(-1)
+  live.onpointermove(event(10,10))
+  assert.equal(drag.obj.p.at(-1),tip)
+  clickAt(400,500)
+  assert.equal(drag,null)
+  const first=frames[0][0]
+  assert.equal(first.p.length,3)
+  assert.ok(Math.abs(wallLength(first)-60)<1e-7)
+  assert.equal(hit(first.p[1]),0)
+  live.onpointerdown(event(50,100))
+  live.onpointermove(event(75,130))
+  live.onpointerup(event(150,160))
+  assert.equal(frames[0].length,2)
+  assert.equal(frames[0][1].p.length,3)
+  assert.ok(wallLength(frames[0][1])<60)
+  assert.equal(frames[0][0],first)
+  clickAt(100,80)
+  window.onkeydown({key:'Escape',preventDefault:noop})
+  assert.equal(drag,null);assert.equal(frames[0].length,2)
+}
+$('undo').onclick();assert.equal(frames[0].length,1)
+$('redo').onclick();assert.equal(frames[0].length,2)
+restore(JSON.parse(JSON.stringify(snapshot())))
+assert.ok(Math.abs(wallLength(frames[0][0])-60)<1e-7)
+lengths[0]=20
+assert.equal(sample(14.99).objects.length,2)
+assert.equal(sample(15).objects.length,0)
+console.log('PASS: guided High Tide on all maps, 60 m path limit, two casts, cancel, undo, save and expiry')
+
 const samples=[]
 for(const n of [110,510,1010]){
   frames[step]=synthetic(n-10)

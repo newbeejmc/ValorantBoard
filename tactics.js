@@ -202,7 +202,7 @@ function sample(time,plan=timeline()){
   const target=tracks(frames[entries[j+1]?.i]||[])
   const objects=items.filter(o=>{
     if(o.t==='站位')return false
-    const life=metric(o)?.life
+    const life=isTide(o)&&o.guided?15:metric(o)?.life
     if(!life||!o.id)return true
     let k=j
     while(k>0&&frames[entries[k-1].i].some(prev=>prev.id===o.id))k--

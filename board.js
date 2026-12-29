@@ -143,7 +143,7 @@ function openEditor(){
   labels(); render(); roster()
 }
 $('start').onclick=()=>{setTeam(side);openEditor()}
-$('home').onclick=()=>{stop();page=-1;$('editor').hidden=true;$('lobby').hidden=false}
+$('home').onclick=()=>{if(drag)cancel();stop();page=-1;$('editor').hidden=true;$('lobby').hidden=false}
 function setTeam(i){
   team=i;pair('red','green',i);$('color').value=colors[i]
 }
@@ -159,7 +159,7 @@ function setAgent(name){
   box.replaceChildren()
   for(const [slot,[label,shape]] of Object.entries(selected.skills)){
     const b=button(box,slot+' '+label,()=>useSkill(slot))
-    b.title=describe(lookup(name,slot))
+    b.title=name==='海神'&&slot==='Q'?'狂潮 · 随鼠标引导，最长 60 '+(custom?'格':'m'):describe(lookup(name,slot))
   }
 }
 function useSkill(slot){
@@ -169,12 +169,17 @@ function useSkill(slot){
   highlight('buttons','CQEX'.indexOf(slot))
   const [label,shape]=selected.skills[key]
   const spec=lookup(hero,key)
+  if(hero==='海神'&&key==='Q'){
+    $('measure').textContent='水墙 · 最长 60 '+(custom?'格（示意）':'m')+' · 15 s'
+    return statusText('狂潮 · 点击起点，移动鼠标引导，再次点击完成 · Esc 取消')
+  }
   $('measure').textContent=describe(spec)
   $('sizeBox').hidden=!!spec||!['烟','区'].includes(shape)
   if(spec)return statusText(label+' · '+describe(spec)+(spec.r?' · 点击放置':' · 拖动定向'))
   statusText(hero+' · '+label+'　'+({烟:'点击放烟或拖动调半径',区:'点击放置或拖动调整范围',点:'点击标记目标',线:'拖动绘制方向',墙:'拖动绘制作用线'})[shape]+' · 示意')
 }
 function tool(t,h=''){
+  if(drag?.tide)cancel()
   const updatePlants=(t==='安包')!==(mode==='安包')
   pick(null)
   key='';$('measure').textContent=''
@@ -223,7 +228,49 @@ $('search').oninput=roster
 $('role').onchange=roster
 $('agents').onwheel=e=>{if(e.deltaY){e.preventDefault();$('agents').scrollLeft+=e.deltaY}}
 function screen(p){return rotatePoint(p,turn())}
+// High Tide follows the cursor through terrain. Limit travel along the polyline,
+// including bends, in unrotated board coordinates.
+const isTide=o=>o?.t==='技能'&&o.hero==='海神'&&o.key==='Q'
+const tideScale=()=>custom?10:geo().ppm
+function extendTide(p,final=false){
+  const path=drag.obj.p,[x,y]=path.at(-1)
+  const dx=p[0]-x,dy=p[1]-y,d=Math.hypot(dx,dy)
+  const left=60*tideScale()-drag.distance
+  if(left<1e-7||d<1e-7||(!final&&d<3&&d<left))return
+  const ratio=Math.min(1,left/d)
+  path.push([x+dx*ratio,y+dy*ratio])
+  drag.distance+=Math.min(d,left)
+}
+function finishTide(p){
+  extendTide(p,true)
+  const {obj,distance}=drag
+  if(distance<4)return
+  cancel()
+  commit([...frames[step],obj])
+  statusText('狂潮 · 已放置 '+(distance/tideScale()).toFixed(1)+(custom?' 格':' m')+' · 点击可再次释放')
+}
+function drawTide(c,o){
+  c.save()
+  const [x,y]=screen(o.p[0]),[u,v]=screen(o.p.at(-1))
+  c.beginPath();c.moveTo(x,y)
+  for(let i=1;i<o.p.length;i++)c.lineTo(...screen(o.p[i]))
+  c.strokeStyle='#103464bb';c.lineWidth=14;c.stroke()
+  c.strokeStyle='#487fff';c.lineWidth=9;c.stroke()
+  c.beginPath();c.arc(x,y,7,0,Math.PI*2);c.fillStyle='#ecfaff';c.fill()
+  c.beginPath();c.arc(u,v,6,0,Math.PI*2);c.fill()
+  if(drag?.tide&&drag.obj===o){
+    const used=drag.distance/tideScale()
+    const label=used.toFixed(1)+' / 60 '+(custom?'格':'m')
+    const tx=Math.max(96,Math.min(S-96,u)),ty=Math.max(32,y===v?v+46:v-40)
+    c.font='bold 26px system-ui';c.strokeStyle='#101928';c.lineWidth=7
+    c.strokeText(label,tx,Math.min(S-20,ty))
+    c.fillStyle=used>=59.999?'#ffbe76':'#eaf8ff';c.fillText(label,tx,Math.min(S-20,ty))
+    statusText('狂潮 · '+label+(used>=59.999?' · 已达上限，点击完成':' · 再次点击完成')+' · Esc 取消')
+  }
+  c.restore()
+}
 function drawSkill(c,o,x,y,u,v){
+  if(isTide(o)&&o.guided)return drawTide(c,o)
   const [label,shape]=skillMeta(o)
   const d=Math.hypot(u-x,v-y)
   const spec=metric(o)
@@ -400,6 +447,7 @@ function preview(){
   }
 }
 live.onpointerdown=e=>{
+  if(drag?.following&&e.button===0){finishTide(pos(e));return}
   if(drag||e.button>1)return
   if(playhead!==null)return
   live.focus?.({preventScroll:true});pick(null)
@@ -434,6 +482,10 @@ live.onpointerdown=e=>{
       return
     }
     drag={obj}
+    if(isTide(obj)){
+      obj.guided=true
+      drag.tide=true;drag.distance=0
+    }
   }
   drag.id=e.pointerId
   live.setPointerCapture(e.pointerId)
@@ -442,6 +494,11 @@ live.onpointerdown=e=>{
 live.onpointermove=e=>{
   if(!drag&&mode==='安包'&&playhead===null)plantHint(pos(e))
   if(!drag||drag.id!==e.pointerId)return
+  if(drag.tide){
+    extendTide(pos(e))
+    if(!raf)raf=requestAnimationFrame(preview)
+    return
+  }
   if(drag.pan){
     pan=[e.clientX-drag.pan[0],e.clientY-drag.pan[1]]
     zoom(scale);return
@@ -468,6 +525,15 @@ function cancel(){
 }
 live.onpointerup=e=>{
   if(!drag||drag.id!==e.pointerId)return
+  if(drag.tide){
+    const p=pos(e)
+    const [x,y]=drag.obj.p[0]
+    if(!drag.following&&drag.distance<8&&Math.hypot(p[0]-x,p[1]-y)<8){
+      drag.following=true;drag.obj.p.length=1;drag.distance=0
+      preview()
+    }else finishTide(p)
+    return
+  }
   live.onpointermove(e)
   const {obj,index,orient}=drag
   cancel()
@@ -493,7 +559,11 @@ live.onpointerup=e=>{
   a[target==null||target<0?a.length:target]=obj
   commit(a);pick(obj)
 }
-live.onlostpointercapture=()=>{if(drag)cancel()}
+live.onlostpointercapture=()=>{if(drag&&!drag.following)cancel()}
+live.onpointercancel=()=>{if(drag)cancel()}
+live.oncontextmenu=e=>{
+  if(drag?.tide){e.preventDefault();cancel();statusText('已取消狂潮')}
+}
 live.ondragover=e=>e.preventDefault()
 live.ondrop=e=>{
   e.preventDefault()
@@ -565,6 +635,7 @@ function present(i){
   }
 }
 function show(title){
+  if(drag)cancel()
   stop()
   $('title').textContent=title
   $('list').replaceChildren()
@@ -588,9 +659,10 @@ $('library').onclick=$('saves').onclick=()=>browse('library')
 $('close').onclick=()=>dialog.close()
 $('help').onclick=()=>{
   show('使用说明')
-  $('list').textContent='编辑器左上角可直接切图。移动工具点选后按 Delete 删除，Esc 取消选择。测距工具拖出直线，安包工具点击金色区域。自定义底图不提供测距、安包与屏障。\n选英雄后按 C / Q / E / X。标有米数的技能按内置地图比例放置，圆形拖动改变落点，直线拖动定向。自定义图和未校准技能用示意。\n按住 Shift 拖动棋子或选朝向工具，视野近似遮挡，不含高低差。\n复制步骤再移动同一棋子。每步设置过渡秒数，最后一步停留。拖动时间轴预览，点击编辑本步返回。\n选地图和视角后开始推演。底图加载失败时可导入本地图片。\n拖动英雄上图，或点击英雄再点地图。右键英雄收藏。\n移动工具优先拖动棋子，按 Alt 可选下方标注。滚轮缩放，中键平移，点击百分比复位。\n复制到下一步后调整站位，播放会跳过空步骤。\nCtrl + Z 撤销，Ctrl + Y 重做。讲解册打开后用方向键翻页。\n本机保存受浏览器容量限制，重要战术请导出 JSON 备份。'
+  $('list').textContent='海神 Q 狂潮：点击起点后移动鼠标，第二次点击结束。也可按住拖画。按 Esc 或右键取消。内置地图累计长度上限 60 米。\n编辑器左上角可直接切图。移动工具点选后按 Delete 删除，Esc 取消选择。测距工具拖出直线，安包工具点击金色区域。自定义底图不提供测距、安包与屏障。\n选英雄后按 C / Q / E / X。标有米数的技能按内置地图比例放置，圆形拖动改变落点，直线拖动定向。自定义图和未校准技能用示意。\n按住 Shift 拖动棋子或选朝向工具，视野近似遮挡，不含高低差。\n复制步骤再移动同一棋子。每步设置过渡秒数，最后一步停留。拖动时间轴预览，点击编辑本步返回。\n选地图和视角后开始推演。底图加载失败时可导入本地图片。\n拖动英雄上图，或点击英雄再点地图。右键英雄收藏。\n移动工具优先拖动棋子，按 Alt 可选下方标注。滚轮缩放，中键平移，点击百分比复位。\n复制到下一步后调整站位，播放会跳过空步骤。\nCtrl + Z 撤销，Ctrl + Y 重做。讲解册打开后用方向键翻页。\n本机保存受浏览器容量限制，重要战术请导出 JSON 备份。'
 }
 window.onkeydown=e=>{
+  if(e.key==='Escape'&&drag?.tide){e.preventDefault();cancel();statusText('已取消狂潮');return}
   if(dialog.open||$('editor').hidden||drag||['SELECT','INPUT'].includes(e.target.tagName)||e.isComposing)return
   if(e.key==='Escape'){pick(null);return}
   if(e.key==='Delete'&&picked&&!e.repeat){e.preventDefault();removePicked();return}
