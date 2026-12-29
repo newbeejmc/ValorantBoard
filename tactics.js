@@ -226,7 +226,7 @@ function movementPairs(){
   return pairs
 }
 function drawMovement(c,a,b,arrived){
-  if(!legalPoint(a.p[0])||!legalPoint(b.p[0]))return
+  if(!legalPoint(a.p[0])||drag?.obj!==b&&!legalPoint(b.p[0]))return
   const path=drag?.obj===b?[a.p[0],b.p[0]]:routeBetween(a,b)
   if(path.length<2)return
   const [x,y]=screen(path.at(-2)),[u,v]=screen(b.p[0])

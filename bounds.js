@@ -28,34 +28,48 @@ function setBounds(pixels){
 function legalPoint(p){
   return !!clearance&&p[0]>=0&&p[1]>=0&&p[0]<S&&p[1]<S&&clearance[cell(p)]>=threshold()
 }
-// Only build the fallback lookup if a loaded position or a resized token needs it.
-function nearestCell(index){
+// Cache legal horizontal spans once per map and marker radius. Compare against
+// the original release position, even when it is outside the canvas.
+function snapPoint(p){
+  if(!clearance)return null
+  if(legalPoint(p))return p
   if(!nearest){
-    const d=clearance,min=threshold(),q=new Int32Array(d.length)
-    nearest=new Int32Array(d.length).fill(-1)
-    let end=0
-    for(let i=0;i<d.length;i++)if(d[i]>=min){nearest[i]=i;q[end++]=i}
-    function visit(i,source){
-      if(nearest[i]===-1){nearest[i]=source;q[end++]=i}
-    }
-    for(let head=0;head<end;head++){
-      const i=q[head],src=nearest[i]
-      if(i%grid)visit(i-1,src)
-      if(i%grid!==grid-1)visit(i+1,src)
-      visit(i-grid,src);visit(i+grid,src)
+    nearest=[]
+    const limit=threshold()
+    for(let y=0;y<grid;y++){
+      let start=-1
+      for(let x=0;x<=grid;x++){
+        if(x<grid&&clearance[y*grid+x]>=limit){
+          if(start<0)start=x
+        }else if(start>=0){
+          // Cell rectangles are half open. Keep the result just inside.
+          nearest.push([start*2,x*2-1e-5,y*2,y*2+2-1e-5])
+          start=-1
+        }
+      }
     }
   }
-  return nearest[index]
+  const [x,y]=p
+  let best=Infinity,point=null
+  for(const [left,right,top,bottom] of nearest){
+    const v=Math.max(top,Math.min(bottom,y))
+    const dy=(v-y)**2
+    if(dy>=best)continue
+    const u=Math.max(left,Math.min(right,x))
+    const distance=dy+(u-x)**2
+    if(distance<best){best=distance;point=[u,v]}
+  }
+  return point
 }
 function constrainFrames(){
   if(!clearance)return
   let changed=false
   frames=frames.map(items=>items.map(o=>{
     if(o.t!=='站位'||legalPoint(o.p[0]))return o
-    const i=nearestCell(cell(o.p[0].map(x=>Math.max(0,Math.min(S-1,x)))))
-    if(i<0)return o
+    const point=snapPoint(o.p[0])
+    if(!point)return o
     changed=true
-    return {...o,p:[center(i)]}
+    return {...o,p:[point]}
   }))
   if(changed){
     pick(null);dirty=true
@@ -68,10 +82,11 @@ function fitSize(){
   constrainFrames()
   render()
 }
-function validPlacement(p){
-  if(legalPoint(p))return true
-  statusText(clearance?'请将整个英雄图标放在地图内':'底图尚未加载，暂时无法放置英雄')
-  return false
+function placement(p){
+  const result=snapPoint(p)
+  if(!result)statusText(clearance?'地图中没有足够空间，请缩小英雄图标':'底图尚未加载，暂时无法放置英雄')
+  else if(result!==p)statusText('已吸附到最近可放置位置')
+  return result
 }
 function trace(a,b){
   const dx=b[0]-a[0],dy=b[1]-a[1]

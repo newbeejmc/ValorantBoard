@@ -254,15 +254,28 @@ assert.ok(legalPoint([240,200]))
 assert.ok(!legalPoint([-2,80])&&!legalPoint([1440,0]))
 map=0;side=0;frames=empty();reset()
 tool('站位','捷风')
-live.onpointerdown(event(149,100));assert.equal(drag,null)
+live.onpointerdown(event(149,100))
+assert.equal(drag.obj.p[0][0],298)
+live.onpointerup(event(149,100))
+assert.ok(legalPoint(frames[0][0].p[0])&&frames[0][0].p[0][0]>310)
+$('undo').onclick()
 live.ondrop({...event(-20,10),preventDefault:noop,dataTransfer:{getData:()=>'捷风'}})
-assert.equal(frames[0].length,0)
+assert.ok(legalPoint(frames[0][0].p[0]))
+$('undo').onclick()
+tool('站位','捷风')
 live.onpointerdown(event(100,100));live.onpointerup(event(100,100))
 tool('移动')
 live.onpointerdown(event(100,100));live.onpointermove(event(210,100))
-assert.ok(drag.obj.p[0][0]<280&&legalPoint(drag.obj.p[0]))
+assert.equal(drag.obj.p[0][0],420)
+live.onpointermove(event(149,100));preview()
+assert.equal(drag.obj.p[0][0],298)
 live.onpointerup(event(210,100))
-assert.ok(legalPoint(frames[0][0].p[0]))
+assert.equal(frames[0][0].p[0][0],420)
+live.onpointerdown(event(210,100));live.onpointerup(event(141,100))
+assert.ok(legalPoint(frames[0][0].p[0])&&frames[0][0].p[0][0]<280)
+$('undo').onclick()
+assert.equal(frames[0][0].p[0][0],420)
+$('redo').onclick()
 $('heroSize').value='21';$('heroSize').oninput()
 assert.ok(legalPoint(frames[0][0].p[0]))
 $('undo').onclick();assert.ok(legalPoint(frames[0][0].p[0]))
@@ -280,6 +293,11 @@ for(const [,name] of maps){
     pixels[4*(720*y+x)+3]=rgba[i*4+3]
   }
   setBounds(pixels)
+  for(const p of [[-80,300],[0,0],[720,720],[1600,1900]]){
+    const q=snapPoint(p)
+    assert.ok(legalPoint(q),name)
+    if(legalPoint(p))assert.equal(p,q)
+  }
   let checked=0
   for(let y=0;y<S;y+=29)for(let x=0;x<S;x+=31){
     if(!legalPoint([x,y]))continue
@@ -291,7 +309,7 @@ for(const [,name] of maps){
   }
   assert.ok(checked>100,name)
 }
-console.log('PASS: full marker clearance on 13 radars, fast drag, drop, resize, restore, detour')
+console.log('PASS: free drag, release snapping on 13 radars, fast drag, drop, resize, restore, detour')
 
 const samples=[]
 for(const n of [110,510,1010]){

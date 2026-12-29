@@ -263,7 +263,7 @@ function draw(c,o){
   else if(o.t==='安包'){if(!custom)drawSpike(c,x,y)}
   else if(o.t==='技能')drawSkill(c,o,x,y,u,v)
   else if(o.t==='站位'){
-    if(!legalPoint(o.p[0]))return c.restore()
+    if(o!==drag?.obj&&!legalPoint(o.p[0]))return c.restore()
     const radius=heroRadius(),inner=radius-1.5
     direction(c,o,x,y)
     c.beginPath();c.arc(x,y,radius,0,Math.PI*2);c.fill()
@@ -407,7 +407,6 @@ live.onpointerdown=e=>{
   const actor=orient||mode==='移动'&&!e.altKey?frames[step].findLastIndex(o=>
     o.t==='站位'&&Math.hypot(o.p[0][0]-p[0],o.p[0][1]-p[1])<heroRadius()+4):-1
   const index=orient||actor>=0?actor:mode==='移动'||mode==='橡皮'?hit(p,e.altKey):-1
-  if(!orient&&mode==='站位'&&e.button===0&&!validPlacement(p))return
   if(!orient&&mode==='安包'&&e.button===0&&!plantHint(p))return
   if(orient){
     if(index<0)return statusText('从棋子中心向目标方向拖动')
@@ -454,13 +453,12 @@ live.onpointermove=e=>{
   }else if(drag.start){
     const orig=frames[step][drag.index]
     const points=orig.p.map(([x,y])=>[x+p[0]-drag.start[0],y+p[1]-drag.start[1]])
-    if(orig.t==='站位')points[0]=trace(o.p[0],points[0])
     drag.obj={...orig,p:points}
   }else if(o.t==='画笔'){
     const [x,y]=o.p.at(-1)
     if(Math.hypot(x-p[0],y-p[1])>3)o.p.push(p)
   }else if(o.t==='安包'){o.p=[p];plantHint(p)}
-  else if(o.t==='站位')o.p=[trace(o.p[0],p)]
+  else if(o.t==='站位')o.p=[p]
   else if(o.t==='技能'&&(metric(o)?.r||!metric(o)&&skillMeta(o)[1]==='点'))o.p=[p]
   else o.p[1]=p
   if(!raf)raf=requestAnimationFrame(preview)
@@ -473,7 +471,12 @@ live.onpointerup=e=>{
   live.onpointermove(e)
   const {obj,index,orient}=drag
   cancel()
-  if(!obj||obj.t==='站位'&&!validPlacement(obj.p[0]))return
+  if(!obj)return
+  if(obj.t==='站位'&&!orient){
+    const point=placement(obj.p[0])
+    if(!point)return
+    obj.p=[point]
+  }
   if(orient){if(obj.angle===frames[step][index].angle)return}
   else if(index!==undefined&&obj.p[0][0]===frames[step][index].p[0][0]&&obj.p[0][1]===frames[step][index].p[0][1])return pick(frames[step][index])
   if(obj.t==='测距'&&(!obj.p[1]||metres(...obj.p)<.1))return statusText('请拖动至少 0.1 米')
@@ -496,7 +499,10 @@ live.ondrop=e=>{
   e.preventDefault()
   const name=e.dataTransfer.getData('text/plain')
   if(playhead!==null)return
-  if(agents.some(a=>a.name===name)&&validPlacement(pos(e))){tool('移动');setAgent(name);commit([...frames[step],{id:newId(),t:'站位',hero:name,color:colors[team],p:[pos(e)]}])}
+  if(!agents.some(a=>a.name===name))return
+  tool('移动');setAgent(name)
+  const point=placement(pos(e))
+  if(point)commit([...frames[step],{id:newId(),t:'站位',hero:name,color:colors[team],p:[point]}])
 }
 
 function reset(){
