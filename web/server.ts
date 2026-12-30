@@ -27,7 +27,7 @@ const adapter=lan?Object.entries(networkInterfaces())
 if(lan&&!adapter)throw Error('请连接局域网，或通过 BOARD_LAN_IP 指定本机私有 IPv4 地址')
 const host=adapter?.address||'127.0.0.1'
 function allowed(ip?:string){
-  return !adapter||!!ip&&((ipv4(ip)^ipv4(host))&ipv4(adapter.netmask))===0
+  return !adapter||ip==='127.0.0.1'||!!ip&&((ipv4(ip)^ipv4(host))&ipv4(adapter.netmask))===0
 }
 const site=new Map<string,string>()
 for(const path of ['index.html','board.css','art.js','bounds.js','tactics.js','editor.js','board.js','benchmark.js','online.js','online.css']){
@@ -97,24 +97,30 @@ function apply(r:Room,m:Member,p:Patch){
   r.frames[p.step]=next;r.revision++
   return true
 }
-const http=createServer((req,res)=>{
+const makeServer=()=>createServer((req,res)=>{
   if(!allowed(req.socket.remoteAddress)){res.writeHead(403);return res.end()}
   const path=(req.url||'/').split('?')[0]
+  if(path==='/health'){
+    res.writeHead(200,{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'no-store'})
+    return res.end('ValorantBoard OK')
+  }
   if(path==='/favicon.ico'){res.writeHead(204);return res.end()}
   const name=path==='/'?'/index.html':path
   let data=site.get(name)
   if(!data||req.method!=='GET'){res.writeHead(404);return res.end()}
-  if(name==='/index.html')data=data.replace("connect-src 'none'","connect-src 'self' ws://"+host+":"+address().port+(lan?"":" ws://localhost:"+address().port))
+  if(name==='/index.html')data=data.replace("connect-src 'none'","connect-src 'self' ws://"+req.socket.localAddress+":"+address().port+" ws://localhost:"+address().port)
+    .replace('</title>','</title>'+(lan?'<meta name="lan-address" content="'+host+':'+address().port+'">':''))
     .replace('</html>','<link rel="stylesheet" href="online.css"><script src="/socket.io/socket.io.js"></script><script src="online.js"></script></html>')
   const mime=name.endsWith('.css')?'text/css':name.endsWith('.js')?'text/javascript':'text/html'
   res.writeHead(200,{'Content-Type':mime+'; charset=utf-8','Cache-Control':'no-store'})
   res.end(data)
 })
+const http=makeServer()
 function address(){return http.address() as {port:number}}
 const io=new Server(http,{maxHttpBufferSize:1000000,allowRequest(req,done){
   const origin=req.headers.origin
-  const local=origin==='http://'+host+':'+address().port
-  const client=lan?origin==='https://servicewechat.com':origin==='http://localhost:'+address().port
+  const local=origin==='http://'+req.socket.localAddress+':'+address().port
+  const client=req.socket.localAddress===host&&lan?origin==='https://servicewechat.com':origin==='http://localhost:'+address().port
   done(null,allowed(req.socket.remoteAddress)&&(!origin||local||client))
 }})
 const members=(r:Room)=>Array.from(r.members.values(),m=>({id:m.id,name:m.name,role:m.role,online:!!m.socket}))
@@ -263,4 +269,18 @@ setInterval(()=>{
     else if(!r.emptySince)persist(r)
   }
 },60000).unref()
-http.listen(port,host,()=>console.log('READY http://'+host+':'+address().port))
+function ready(){
+  console.log('READY http://'+host+':'+address().port)
+  if(lan&&port)console.log('PC: http://127.0.0.1:'+address().port+'  |  Phone: http://'+host+':'+address().port+'/health')
+}
+function failed(error:NodeJS.ErrnoException){
+  console.error(error.code==='EADDRINUSE'?'Port '+port+' already in use. Close the previous server or set PORT.':error.message)
+  process.exit(1)
+}
+http.on('error',failed).listen(port,host,()=>{
+  if(!lan)return ready()
+  // Both listeners share one namespace, member registry and lock table.
+  const desktop=makeServer()
+  io.attach(desktop)
+  desktop.on('error',failed).listen(address().port,'127.0.0.1',ready)
+})

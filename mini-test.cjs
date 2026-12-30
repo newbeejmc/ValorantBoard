@@ -35,7 +35,9 @@ async function crossDevice(browser,page,url){
   const errors=[]
   web.on('pageerror',e=>errors.push(e.message))
   web.setDefaultTimeout(7000);page.setDefaultTimeout(7000)
-  await web.goto(url)
+  await web.goto('http://127.0.0.1:'+new URL(url).port)
+  assert.equal(await web.locator('meta[name="lan-address"]').getAttribute('content'),new URL(url).host)
+  assert.equal(await page.evaluate(()=>fetch('/health').then(r=>r.text())),'ValorantBoard OK')
   await web.fill('#nickname','电脑');await web.fill('#password','test-lan')
   await web.click('#createRoom');await web.waitForSelector('#roomBox')
   const code=await web.inputValue('#roomCode')

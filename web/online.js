@@ -17,9 +17,10 @@
       <details open><summary id="people"></summary><div id="members"></div></details>
       <div class="row"><button id="leaveRoom">退出房间</button><button id="endRoom">关闭房间</button></div>
     </div>`)
-  if(!['localhost','127.0.0.1'].includes(location.hostname)){
+  const lan=document.querySelector('meta[name="lan-address"]')?.content
+  if(lan){
     const hint=document.createElement('small')
-    hint.textContent='小程序连接地址 · '+location.host
+    hint.textContent='小程序连接地址 · '+lan
     $('roomBox').prepend(hint)
     $('roomForm').querySelector('b').textContent='局域网协作'
   }
@@ -267,8 +268,9 @@
   $('createRoom').onclick=()=>enter(true)
   $('joinRoom').onclick=()=>enter(false)
   $('invite').onclick=async()=>{
-    try{await navigator.clipboard.writeText(location.href);$('net').textContent='已复制邀请链接'}
-    catch{prompt('复制邀请链接',location.href)}
+    const invite=lan?'http://'+lan+location.pathname+location.search:location.href
+    try{await navigator.clipboard.writeText(invite);$('net').textContent='已复制邀请链接'}
+    catch{prompt('复制邀请链接',invite)}
   }
   $('leaveRoom').onclick=()=>leave('已退出房间',true)
   $('endRoom').onclick=()=>{if(confirm('关闭房间并断开所有成员？'))socket.emit('manage',{action:'close'})}
