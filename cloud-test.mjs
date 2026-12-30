@@ -11,10 +11,18 @@ const store={
   },
   async remove(k,tag){return db.get(k)?.tag===tag&&db.delete(k)}
 }
-const hosted=process.argv.includes('--blob')
-const handler=hosted?(await import('./api/room.js')).default:null
+const live=process.argv.includes('--live')
+const hosted=live||process.argv.includes('--blob')
+const handler=hosted&&!live?(await import('./api/room.js')).default:null
 async function call(request){
   if(!hosted)return transact(store,request)
+  if(live){
+    const origin='https://dsgtacticboard.vercel.app'
+    const res=await fetch(origin+'/api/room',{method:'POST',headers:{origin,'content-type':'application/json'},
+      body:JSON.stringify(request),signal:AbortSignal.timeout(20000)})
+    assert.equal(res.status,200)
+    return res.json()
+  }
   const req={method:'POST',headers:{'content-type':'application/json'},socket:{remoteAddress:'test'},body:request}
   const res={setHeader(){},status(n){throw Error('backend status '+n)},json(data){return data}}
   return handler(req,res)
@@ -35,7 +43,7 @@ try{
   assert.ok((await send(peer,'patch',patch('a'))).conflict)
   await send(owner,'manage',{id:peer.id,action:'viewer'})
   assert.ok((await send(peer,'patch',patch('c'))).conflict)
-  console.log('PASS concurrent writers, conflict and viewer',hosted?'private blob':'memory')
+  console.log('PASS concurrent writers, conflict and viewer',live?'public HTTPS':hosted?'private blob':'memory')
 }finally{assert.ok((await send(owner,'manage',{action:'close'})).closed)}
 if(!hosted){
   const {chromium}=await import('playwright-core')

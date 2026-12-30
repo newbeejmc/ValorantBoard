@@ -1,0 +1,7 @@
+{
+  "framework": null,
+  "installCommand": "npm install --save-exact --ignore-scripts @vercel/blob@3.0.1",
+  "buildCommand": "node setup.cjs && node cloud-build.cjs && node cloud-test.mjs --blob",
+  "outputDirectory": "dist",
+  "regions": ["hkg1"]
+}
