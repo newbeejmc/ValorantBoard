@@ -43,7 +43,7 @@ Vercel 版本使用 Blob 保存房间，并通过短轮询同步。它适合小�
 
 1. 在域名 DNS 管理页添加根域 A 记录，主机记录填 `@`，记录值填 `103.236.82.211`。如果要使用 `www`，再添加 CNAME 到 `dsgtacticboard.cloud`。删除会与新记录冲突的旧 A、AAAA 或 CNAME 记录。DNS 生效后，`dsgtacticboard.cloud` 应解析到这台 VPS。
 2. 在 VPS 防火墙和云厂商安全组放行 TCP 80、443。保留当前 SSH 管理端口，不要把 Node 的 4175 端口开放到公网。
-3. 在 VPS 安装 Node.js 24+、npm、Caddy 和 Git。创建 `valorantboard` 系统用户，把仓库放在 `/opt/valorantboard`，并确保该用户可读项目文件。安装依赖、验证素材并构建网页后启用服务。
+3. 在 VPS 安装 Node.js 24+、npm、Nginx 和 Certbot。Ubuntu 20.04 的系统 Node.js 版本可能过旧，可从 npmmirror 的 Node 发行镜像安装 Node 24。创建 `valorantboard` 系统用户，把仓库放在 `/opt/valorantboard`，并确保该用户可读项目文件。安装依赖后启用服务。
 
 ```sh
 cd /opt/valorantboard
@@ -51,13 +51,15 @@ npm ci --registry=https://registry.npmmirror.com
 npm run setup
 sudo install -d -o valorantboard -g valorantboard /var/lib/valorantboard
 sudo install -m 0644 deploy/valorantboard.service /etc/systemd/system/valorantboard.service
-sudo install -m 0644 deploy/Caddyfile /etc/caddy/Caddyfile
+sudo install -m 0644 deploy/nginx-valorantboard.conf /etc/nginx/sites-available/valorantboard
+sudo ln -s /etc/nginx/sites-available/valorantboard /etc/nginx/sites-enabled/valorantboard
+sudo nginx -t
 sudo systemctl daemon-reload
-sudo systemctl enable --now valorantboard
-sudo systemctl reload caddy
+sudo systemctl enable --now valorantboard nginx
+sudo systemctl reload nginx
 ```
 
-`deploy/valorantboard.service` 将 Node 仅绑定到回环地址 4175，并把房间数据库写入 `/var/lib/valorantboard/rooms.sqlite`。Caddy 对外提供 HTTPS/WSS 和自动证书。若系统的 Node 可执行文件不在 `/usr/bin/node`，把服务文件里的 `ExecStart` 改成实际路径。确认 `systemctl status valorantboard caddy` 正常后，从外网打开 `https://dsgtacticboard.cloud/`，再用两个浏览器加入同一房间测试编辑和重连。
+`deploy/valorantboard.service` 将 Node 仅绑定到回环地址 4175，并把房间数据库写入 `/var/lib/valorantboard/rooms.sqlite`。DNS A 记录生效后，使用 `sudo certbot --nginx -d dsgtacticboard.cloud --non-interactive --agree-tos --register-unsafely-without-email` 签发证书并启用 HTTPS/WSS。Certbot timer 负责续期。若系统的 Node 可执行文件不在 `/usr/bin/node`，把服务文件里的 `ExecStart` 改成实际路径。确认 `systemctl status valorantboard nginx` 正常后，从外网打开 `https://dsgtacticboard.cloud/`，再用两个浏览器加入同一房间测试编辑和重连。
 
 备案信息若需要显示在网页底部，可在服务文件中增加 `Environment=BOARD_ICP=你的备案号`，只填备案号文字，不包含网址。备案通过不代表 DNS 已生效，也不代替服务器接入商要求的接入备案手续。
 
@@ -79,8 +81,8 @@ Vercel 项目需关联私有 Blob，服务端使用 BLOB_READ_WRITE_TOKEN。构�
 
 默认不启用。需要你控制的服务器与域名，以下示例使用同机反向代理，单实例 Node 服务负责房间状态。
 
-1. 在服务器部署本仓库，执行 `npm ci`、`npm run setup`。给 Node 和 Caddy 进程设置相同的 `BOARD_PUBLIC_HOST`（仅小写域名，不含协议、路径或端口）。
-2. 运行 `npm run start:proxy`，仅在回环地址 4175 端口监听，使用独立的 rooms.sqlite-proxy。使用 deploy/Caddyfile 作为 Caddy 配置。对外仅提供 HTTPS/WSS 入口，配置 DNS、证书、入站限制和限流后再开放给测试成员。
+1. 在服务器部署本仓库，执行 `npm ci`。给 Node 服务设置 `BOARD_PUBLIC_HOST`（仅小写域名，不含协议、路径或端口）。
+2. 运行 `npm run start:proxy`，仅在回环地址 4175 端口监听，使用独立的 rooms.sqlite-proxy。使用 `deploy/nginx-valorantboard.conf` 配置 Nginx 反向代理，并由 Certbot 管理 TLS 证书。对外仅提供 HTTPS/WSS 入口，配置 DNS、证书、入站限制和限流后再开放给测试成员。
 3. 将 miniprogram/shared/remote.js 导出值改成该域名，配置微信小程序的 socket 合法域名，重新编译预览。地址留作预设域名走 WSS，输入局域网 IP 仍可走原来的内网模式。互联网建房密码至少 8 位。
 4. `npm run test:proxy` 在本机测试代理后端策略与两端入房，未经过公网、真实 TLS 证书或微信审核。部署时还需从外网验证 /health、WebSocket 升级、扫码进入同一房间和断线恢复。此模式供受控联调，尚未实施公网容量与滥用防护验收。
 
