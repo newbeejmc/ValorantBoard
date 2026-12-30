@@ -69,6 +69,46 @@ sudo systemctl restart valorantboard
 
 备案信息若需要显示在网页底部，可在服务文件中增加 `Environment=BOARD_ICP=你的备案号`，只填备案号文字，不包含网址。备案通过不代表 DNS 已生效，也不代替服务器接入商要求的接入备案手续。
 
+### 当前 VPS 部署进度
+
+截至 2026-12-30，应用、Node.js 房间服务和 Nginx 已部署到天火云 VPS。服务器本机的 `/health` 与 Socket.IO 轮询握手已验证通过。域名 DNS 指向 `103.236.82.211`，NAT 规则为 TCP `27604 → 内部 443`，建站规则为域名 HTTP `80 → 内部 80`。应用已配置公网端口 `27604`，以便浏览器来源校验和 CSP 与实际访问地址一致。
+
+公网 HTTPS 尚未验收。Ubuntu 20.04 服务器当前使用官方 APT 源，Certbot 尚未安装。确认 APT 镜像可用并安装 Certbot 后，先使用 HTTP-01 验证签发证书，再切换 Nginx 到 TLS 配置。不要在证书签发成功前切换到引用证书文件的 Nginx 配置。
+
+Ubuntu 20.04 配置阿里云镜像并安装 Certbot 的命令如下。先备份现有源，再刷新索引：
+
+```sh
+cp /etc/apt/sources.list "/etc/apt/sources.list.backup.$(date +%Y%m%d%H%M%S)"
+sed -i \
+  -e 's|http://archive.ubuntu.com/ubuntu|http://mirrors.aliyun.com/ubuntu|g' \
+  -e 's|http://security.ubuntu.com/ubuntu|http://mirrors.aliyun.com/ubuntu|g' \
+  /etc/apt/sources.list
+apt update
+apt install -y certbot
+```
+
+Windows PowerShell 上传部署包时，按 SSH 提示输入密码，不要把密码写入命令：
+
+```powershell
+scp -P 34745 "$env:TEMP\valorantboard-deploy.tar.gz" root@103.236.82.211:/tmp/valorantboard-deploy.tar.gz
+```
+
+服务器安装 Certbot 后，在 root SSH 会话执行：
+
+```sh
+certbot certonly --webroot -w /var/www/letsencrypt -d dsgtacticboard.cloud
+```
+
+签发成功后安装 TLS 配置并重启服务：
+
+```sh
+cp /opt/valorantboard/deploy/nginx-valorantboard.conf /etc/nginx/sites-available/valorantboard
+nginx -t && systemctl reload nginx
+systemctl restart valorantboard
+```
+
+最后从外网检查 `https://dsgtacticboard.cloud:27604/`、`https://dsgtacticboard.cloud:27604/health`，并用两个浏览器测试同房间协作与断线重连。若 Certbot 报错，先检查天火云是否把 HTTP-01 挑战路径转发到这台 VPS 的 80 端口，以及域名是否已完成该服务商要求的备案接入。
+
 从 Vercel 切换时，在域名 DNS 管理页把网站记录改为 VPS 地址，并在 Vercel 项目中移除这个自定义域名，避免两个平台争用同一域名。切换不会自动迁移现有 Vercel Blob 房间，提醒房间成员保存战术并重新建房。验证新站正常后，可继续保留 `dsgtacticboard.vercel.app` 作为测试站。
 
 独立服务的容量取决于这台 VPS 的资源，SQLite 数据需纳入服务器备份。
