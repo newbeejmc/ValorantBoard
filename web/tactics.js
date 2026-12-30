@@ -141,47 +141,10 @@ let serial=0
 const newId=()=>collaboration?crypto.getRandomValues(new Uint32Array(4)).join('-'):Date.now().toString(36)+'-'+(++serial)
 const defaults=()=>Array(10).fill(1.5)
 let lengths=defaults(),playhead=null,clock=0
-function timeline(){
-  const entries=[]
-  let total=0
-  for(let i=0;i<10;i++)if(frames[i].length){
-    entries.push({i,start:total})
-    total+=lengths[i]
-  }
-  return {entries,total}
-}
-function tracks(items){
-  const counts=new Map(),result=new Map()
-  for(const o of items)if(o.t==='站位'){
-    const group=o.color+':'+o.hero,n=counts.get(group)||0
-    counts.set(group,n+1)
-    result.set(o.id||group+':'+n,o)
-  }
-  return result
-}
-function interpolate(a,b,t){
-  if(!b)return a
-  const delta=facing(b)-facing(a)
-  return {...a,p:[pointOnRoute(a,b,t)],
-    angle:facing(a)+Math.atan2(Math.sin(delta),Math.cos(delta))*t}
-}
+function timeline(){return framePlan(frames,lengths)}
+function interpolate(a,b,t){return tweenActor(a,b,t,facing)}
 function sample(time,plan=timeline()){
-  const {entries}=plan
-  const j=entries.findLastIndex(e=>e.start<=time)
-  if(j<0)return {i:step,objects:[]}
-  const {i,start}=entries[j],items=frames[i]
-  const t=Math.min(1,(time-start)/lengths[i])
-  const target=tracks(frames[entries[j+1]?.i]||[])
-  const objects=items.filter(o=>{
-    if(o.t==='站位')return false
-    const life=special(o)?.life||metric(o)?.life
-    if(!life||!o.id)return true
-    let k=j
-    while(k>0&&frames[entries[k-1].i].some(prev=>prev.id===o.id))k--
-    return time-entries[k].start<life
-  })
-  for(const [id,a] of tracks(items))objects.push(interpolate(a,target.get(id),t))
-  return {i,objects}
+  return sampleFrames(time,plan,frames,lengths,step,facing,o=>special(o)?.life||metric(o)?.life)
 }
 function movementPairs(){
   const {entries}=timeline()

@@ -12,7 +12,6 @@
   <view class="network row">
     <view class="accent" bindtap="toggleRoom">{{status ? status+' · '+code : '局域网协作'}}  ›</view>
     <text wx:if="{{ready}}">{{roleName}} · {{online}} 人</text>
-    <picker wx:if="{{ready}}" range="{{steps}}" value="{{step}}" bindchange="pickStep">{{steps[step]}} ⌄</picker>
     <text wx:if="{{!status}}" class="muted">单人草稿</text>
   </view>
   <view wx:if="{{panel}}" class="room">
@@ -46,6 +45,15 @@
     <view wx:for="{{extras}}" wx:key="*this" data-tool="{{item}}" class="tool {{mode===item?'active':''}}" bindtap="selectTool">{{item}}</view>
     <view class="tool {{sight?'active':''}}" bindtap="toggleSight">视野</view>
     <picker class="tool" range="{{sizes}}" value="{{sizeIndex}}" bindchange="resizePiece">棋 {{sizes[sizeIndex]}}</picker>
+  </view>
+  <view class="timeline row">
+    <block wx:if="{{!preview}}">
+      <picker range="{{steps}}" value="{{step}}" bindchange="pickStep">{{steps[step]}} ⌄</picker>
+      <picker range="{{durations}}" bindchange="changeDuration">{{duration}} s ⌄</picker>
+      <view bindtap="copyStep" class="{{step===9?'dim':''}}">复制到下一步</view>
+    </block>
+    <block wx:else><text>步骤 {{elapsed}}</text><view bindtap="backToEdit">返回编辑</view></block>
+    <view class="accent" bindtap="togglePlay">{{playing?'Ⅱ 暂停':'▶ 播放'}}</view>
   </view>
   <view class="panel">
     <view class="caption row"><text>英雄选择</text><text class="muted">左右滑动 · {{agents.length}} 位</text></view>

@@ -2,7 +2,7 @@ const {connect,endpoint}=require('../../shared/socket.js')
 const roles={host:'房主',editor:'编辑',viewer:'观察'}
 const toast=title=>wx.showToast({title,icon:'none'})
 let sequence=0
-const {maps,catalog,geography,S,specs,specialSkills,rotatePoint,reflectPath,setBounds,snapPoint,legalPoint,sightDistance}=require('../../shared/core.js')
+const {maps,catalog,geography,S,specs,specialSkills,rotatePoint,reflectPath,setBounds,snapPoint,legalPoint,sightDistance,framePlan,sampleFrames}=require('../../shared/core.js')
 const teams=['#ff8569','#58ddbb']
 const agents=catalog.map(a=>({name:a.name,pic:'/assets/agents/'+a.en.toLowerCase().replace('/','-')+'.png'}))
 const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1])
@@ -21,11 +21,79 @@ function ring(c,x,y,r,alpha){
   c.beginPath();c.arc(x,y,r,0,tau);c.globalAlpha=alpha;c.fill();c.globalAlpha=1;c.stroke()
 }
 Page({
-  data:{zoom:100,sight:false,extras:['朝向','测距','爆能器','警告'],sizeIndex:1,
+  data:{duration:1.5,durations:[.5,1,1.5,2,3,4,5,8,10,15,30],preview:false,playing:false,zoom:100,sight:false,extras:['朝向','测距','爆能器','警告'],sizeIndex:1,
     sizes:Array.from({length:15},(_,i)=>(40+i*10)+'%'),panel:false,ready:false,status:'',address:'',nick:'',password:'',issue:'',code:'',step:0,
     steps:Array.from({length:10},(_,i)=>'第 '+(i+1)+' 步'),map:0,names:maps.map(m=>m[0]),team:0,agents,...info(0),slot:'',mode:'英雄',
     tools:['英雄','移动','画笔','删除'],bounceMax:0,bounces:0,canUndo:false,count:0,
     loading:'正在载入地图',hint:'单指放置 · 双指缩放平移'},
+  copyStep(){
+    const i=this.data.step
+    if(!this.writable()||i===9||!this.items.length)return
+    const items=this.items,target=this.frames[i+1]
+    const copy=()=>{
+      if(!this.writable()||items!==this.items||target!==this.frames[i+1])return
+      this.selectStep(i+1);this.commit(items.slice())
+    }
+    if(!target.length)return copy()
+    wx.showModal({title:'覆盖下一步？',content:'用当前站位和标注替换下一步。',success:r=>{if(r.confirm)copy()}})
+  },
+  changeDuration(e){
+    const i=this.data.step,duration=this.data.durations[Number(e.detail.value)]
+    if(!this.writable()||duration===this.lengths[i])return
+    if(!this.room){this.lengths[i]=duration;this.setData({duration});return}
+    const frames=this.frames,p={map:this.data.map,step:i,previous:this.lengths[i],duration,changes:[]}
+    this.busy=true
+    this.room.emit('patch',p,r=>{
+      if(frames!==this.frames)return
+      this.busy=false
+      if(r.error){this.restore(r.state);toast(r.error)}
+      else this.applyPatch(p)
+    })
+  },
+  broadcast(){
+    if(this.room&&this.data.ready&&this.data.role==='host'){
+      this.room.emit('playback',{step:this.data.step,t:this.play?this.play.t:null,playing:!!this.play&&this.play.running,loop:false,rate:1})
+    }
+  },
+  playback(r){
+    if(r.t===null){this.endPreview();this.selectStep(r.step);return}
+    this.cancel()
+    const plan=framePlan(this.frames,this.lengths)
+    if(!plan.total)return
+    const state=this.play={...r,plan,running:r.playing,time:Date.now()}
+    this.setData({preview:true,playing:r.playing})
+    const tick=()=>{
+      if(this.play!==state)return
+      const now=Date.now()
+      if(state.running)state.t+=(now-state.time)*state.rate/1000
+      state.time=now
+      if(state.t>=plan.total){
+        if(state.loop)state.t%=plan.total
+        else{state.t=plan.total;state.running=false;this.setData({playing:false})}
+      }
+      const sample=sampleFrames(state.t,plan,this.frames,this.lengths,this.data.step,o=>this.facing(o),o=>{
+        if(o.t!=='技能')return
+        const id=o.hero+o.key
+        return (specialSkills[id]||{}).life||(specs[id]||{}).life
+      })
+      state.items=sample.objects
+      const label=(sample.i+1)+' · '+state.t.toFixed(1)+'s'
+      if(label!==this.data.elapsed)this.setData({elapsed:label})
+      this.draw()
+      if(state.running)this.canvas.requestAnimationFrame(tick)
+    }
+    tick()
+  },
+  togglePlay(){
+    if(this.busy||!this.base||!this.frames.some(a=>a.length))return
+    const s=this.play
+    this.playback({t:s&&s.t<s.plan.total?s.t:0,playing:!s||!s.running,rate:1,loop:false})
+    this.broadcast()
+  },
+  endPreview(){
+    this.play=null;this.setData({preview:false,playing:false});this.draw()
+  },
+  backToEdit(){this.endPreview();this.broadcast()},
   toggleRoom(){this.setData({panel:!this.data.panel,issue:''})},
   fill(e){this.setData({[e.currentTarget.dataset.field]:e.detail.value})},
   enter(e){
@@ -36,7 +104,8 @@ Page({
       return this.setData({issue:'请输入电脑内网 IP、昵称，加入时需填六位房号'})
     }
     this.cancel()
-    this.local={map,items:this.items,history:this.history,flip:this.flipSide}
+    this.endPreview()
+    this.local={map,frames:this.frames,step:this.data.step,lengths:this.lengths,items:this.items,history:this.history,flip:this.flipSide}
     this.setData({status:'连接中',issue:''})
     this.room=connect(url,{create,name:nick,code,password,map},(event,r)=>{
       if(event==='closed')return this.exitRoom(r)
@@ -52,7 +121,7 @@ Page({
       if(event==='members')this.roster(r)
       if(event==='reset')this.restore(r)
       if(event==='patch')this.applyPatch(r)
-      if(event==='playback'&&!this.busy)this.selectStep(r.step)
+      if(event==='playback'&&!this.busy)this.playback(r)
     })
   },
   roster(list){
@@ -63,27 +132,27 @@ Page({
       online:list.filter(m=>m.online).length})
   },
   restore(state){
-    this.cancel();this.busy=false;this.frames=state.frames
+    this.cancel();this.busy=false;this.frames=state.frames;this.lengths=state.lengths
     this.loadMap(state.map);this.selectStep(0)
   },
   selectStep(step){
     if(this.busy||!this.frames)return
     this.cancel();this.history=[];this.items=this.frames[step]
-    this.setData({step});this.update()
+    this.setData({step,duration:this.lengths[step]});this.update()
   },
-  pickStep(e){this.selectStep(Number(e.detail.value))},
+  pickStep(e){this.selectStep(Number(e.detail.value));this.broadcast()},
   leaveRoom(){this.exitRoom('')},
-  onUnload(){this.release();if(this.room)this.room.leave()},
+  onUnload(){this.play=null;this.release();if(this.room)this.room.leave()},
   exitRoom(issue){
     this.cancel()
     if(this.room)this.room.leave()
     this.room=null;this.frames=null;this.busy=false
-    const {map,items,history,flip}=this.local
-    this.loadMap(map);this.items=items;this.history=history;this.flipSide=flip
-    this.setData({ready:false,status:'',password:'',panel:!!issue,issue,step:0,role:''})
+    const {map,frames,lengths,step,items,history,flip}=this.local
+    this.loadMap(map);this.frames=frames;this.lengths=lengths;this.items=items;this.history=history;this.flipSide=flip
+    this.setData({ready:false,status:'',password:'',panel:!!issue,issue,step,duration:lengths[step],role:''})
     this.update()
   },
-  writable(){return !this.room||this.data.ready&&!this.busy&&this.data.role!=='viewer'},
+  writable(){return !this.play&&(!this.room||this.data.ready&&!this.busy&&this.data.role!=='viewer')},
   release(){
     clearInterval(this.renew)
     if(this.renew&&this.room)this.room.emit('release',null)
@@ -96,6 +165,10 @@ Page({
     this.renew=setInterval(request,2000);request()
   },
   applyPatch(p){
+    if(p.duration!==undefined){
+      this.lengths[p.step]=p.duration
+      if(this.data.step===p.step)this.setData({duration:p.duration})
+    }
     const items=new Map(this.frames[p.step].map(o=>[o.id,o]))
     for(const c of p.changes){
       if(c.after)items.set(c.id,c.after)
@@ -146,6 +219,12 @@ Page({
     }).exec()
   },
   loadMap(i){
+    this.play=null
+    if(!this.room){
+      this.frames=Array.from({length:10},()=>[])
+      this.lengths=Array(10).fill(1.5)
+    }
+    this.setData({step:0,duration:this.lengths[0],preview:false,playing:false})
     this.view={x:0,y:0,k:1};this.gesture=null;this.setData({zoom:100})
     this.base=null;this.temp=null;this.items=[];this.history=[];this.flipSide=0
     this.setData({map:i,count:0,canUndo:false,loading:'正在载入地图',slot:'',mode:'英雄',bounceMax:0,hint:'单指放置 · 双指缩放平移'})
@@ -175,7 +254,7 @@ Page({
         if(r.confirm&&current===this.frames)this.room.emit('map',i)
       }})
     }
-    if(!this.items.length)return this.loadMap(i)
+    if(!this.frames.some(a=>a.length))return this.loadMap(i)
     wx.showModal({title:'切换地图',content:'切换后清空当前站位与标注。',success:r=>{if(r.confirm)this.loadMap(i)}})
   },
   turn(){return this.geo.turn+this.flipSide},
@@ -209,11 +288,13 @@ Page({
       for(const [id,obj] of before)changes.push({id,before:obj,after:null})
       return this.submit(changes)
     }
+    for(const o of next)if(!o.id)o.id='draft-'+(++sequence)
     this.history.push(this.items)
     if(this.history.length>50)this.history.shift()
     this.items=next;this.update()
   },
   update(){
+    if(!this.room)this.frames[this.data.step]=this.items
     this.temp=null;this.refresh()
   },
   refresh(){
@@ -380,7 +461,7 @@ Page({
     c.drawImage(this.base,-S/2,-S/2,S,S);c.restore()
     c.font='bold 42px sans-serif';c.fillStyle='#e2d6c0'
     for(const [name,x,y] of this.geo.points)if(/^[ABC]$/.test(name))c.fillText(name,...rotatePoint([x,y],this.turn()))
-    const list=this.items.slice()
+    const list=(this.play&&this.play.items||this.items).slice()
     if(this.temp)list[this.temp.index===undefined?list.length:this.temp.index]=this.temp.obj
     if(this.data.sight)this.drawSight(c,list)
     for(const o of list)if(o.t!=='站位')this.paint(c,o)

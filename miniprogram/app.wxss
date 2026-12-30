@@ -63,3 +63,6 @@ view{box-sizing:border-box}
 .team,.tool,.skill{padding:7px 1px}
 .tools,.skills{gap:3px}
 }
+
+.timeline{background:#1b2025;padding:14rpx 18rpx;border-radius:12rpx;margin-top:10rpx;font-size:23rpx}
+@media (orientation:landscape){.timeline{font-size:12px;padding:8px;margin-top:5px}}

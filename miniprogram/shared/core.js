@@ -309,4 +309,124 @@ function sightDistance(mask,x,y,angle,limit,smokes,walls=[]){
   }
   return limit
 }
-if(typeof module!=='undefined')module.exports={sightDistance,S,maps,catalog,geography,specs,specialSkills,rotatePoint,reflectPath,setBounds,snapPoint,legalPoint}
+function trace(a,b){
+  const dx=b[0]-a[0],dy=b[1]-a[1]
+  const n=Math.max(1,Math.ceil(Math.hypot(dx,dy)))
+  const min=threshold()
+  for(let j=1;j<=n;j++){
+    const x=a[0]+dx*j/n,y=a[1]+dy*j/n
+    if(x<0||y<0||x>=S||y>=S||!clearance||clearance[(y>>1)*grid+(x>>1)]<min)
+      return [a[0]+dx*(j-1)/n,a[1]+dy*(j-1)/n]
+  }
+  return b
+}
+// For blocked keyframe transitions, route through the eroded walkable area.
+// Keep the result for the lifetime of the two immutable frames.
+function routeBetween(a,b){
+  const cached=routeCache.get(a)
+  if(cached?.target===b)return cached.path
+  const start=a.p[0],end=b.p[0]
+  let path=[]
+  if(legalPoint(start)&&legalPoint(end)){
+    if(trace(start,end)===end)path=[start,end]
+    else path=detour(start,end)
+  }
+  routeCache.set(a,{target:b,path})
+  return path
+}
+function detour(start,end){
+  const from=cell(start),to=cell(end),min=threshold()
+  const parent=new Int32Array(clearance.length),queue=new Int32Array(clearance.length)
+  queue[0]=from;parent[from]=from
+  let tail=1
+  const offsets=[-1,1,-grid,grid]
+  for(let head=0;head<tail&&!parent[to];head++){
+    const i=queue[head]
+    for(let k=0;k<4;k++){
+      const j=i+offsets[k]
+      if(!parent[j]&&clearance[j]>=min){parent[j]=i;queue[tail++]=j}
+    }
+  }
+  if(!parent[to])return []
+  const raw=[end]
+  for(let i=parent[to];i!==from;i=parent[i])raw.push(center(i))
+  raw.push(start);raw.reverse()
+  const path=[start]
+  for(let i=0;i<raw.length-1;){
+    let j=i+1
+    let stride=2
+    while(i+stride<raw.length&&trace(raw[i],raw[i+stride])===raw[i+stride]){
+      j=i+stride;stride*=2
+    }
+    for(stride>>=1;stride;stride>>=1){
+      if(j+stride<raw.length&&trace(raw[i],raw[j+stride])===raw[j+stride])j+=stride
+    }
+    path.push(raw[j]);i=j
+  }
+  return path
+}
+function pointOnRoute(a,b,t){
+  const path=routeBetween(a,b)
+  if(!path.length)return t<1?a.p[0]:b.p[0]
+  let total=0
+  const lengths=[]
+  for(let i=1;i<path.length;i++){
+    const d=Math.hypot(path[i][0]-path[i-1][0],path[i][1]-path[i-1][1])
+    lengths.push(d);total+=d
+  }
+  let remaining=t*total
+  for(let i=0;i<lengths.length;i++){
+    const d=lengths[i]
+    if(d&&remaining<=d){
+      const p=path[i].map((x,j)=>x+(path[i+1][j]-x)*remaining/d)
+      return legalPoint(p)?p:trace(path[i],p)
+    }
+    remaining-=d
+  }
+  return b.p[0]
+}
+
+function framePlan(frames,lengths){
+  const entries=[]
+  let total=0
+  for(let i=0;i<10;i++)if(frames[i].length){
+    entries.push({i,start:total})
+    total+=lengths[i]
+  }
+  return {entries,total}
+}
+function tracks(items){
+  const counts=new Map(),result=new Map()
+  for(const o of items)if(o.t==='站位'){
+    const group=o.color+':'+o.hero,n=counts.get(group)||0
+    counts.set(group,n+1)
+    result.set(o.id||group+':'+n,o)
+  }
+  return result
+}
+function tweenActor(a,b,t,facing){
+  if(!b)return a
+  const delta=facing(b)-facing(a)
+  return {...a,p:[pointOnRoute(a,b,t)],
+    angle:facing(a)+Math.atan2(Math.sin(delta),Math.cos(delta))*t}
+}
+function sampleFrames(time,plan,frames,lengths,step,facing,lifetime){
+  const {entries}=plan
+  let j=entries.length-1
+  while(j>=0&&entries[j].start>time)j--
+  if(j<0)return {i:step,objects:[]}
+  const {i,start}=entries[j],items=frames[i]
+  const t=Math.min(1,(time-start)/lengths[i])
+  const target=tracks(frames[entries[j+1]?.i]||[])
+  const objects=items.filter(o=>{
+    if(o.t==='站位')return false
+    const life=lifetime(o)
+    if(!life||!o.id)return true
+    let k=j
+    while(k>0&&frames[entries[k-1].i].some(prev=>prev.id===o.id))k--
+    return time-entries[k].start<life
+  })
+  for(const [id,a] of tracks(items))objects.push(tweenActor(a,target.get(id),t,facing))
+  return {i,objects}
+}
+if(typeof module!=='undefined')module.exports={framePlan,sampleFrames,sightDistance,S,maps,catalog,geography,specs,specialSkills,rotatePoint,reflectPath,setBounds,snapPoint,legalPoint}
