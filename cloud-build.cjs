@@ -1,0 +1,7 @@
+const fs=require('node:fs')
+const read=name=>fs.readFileSync('web/'+name,'utf8')
+const html=read('ValorantBoard.html').replace("connect-src 'none'","connect-src 'self'")
+  .replace('</html>',()=>'<style>'+read('online.css')+'</style><script>'+read('cloud-client.js')+'</script><script>'+read('online.js')+'</script></html>')
+if(!html.includes('function io()'))throw Error('Missing room client')
+fs.mkdirSync('dist',{recursive:true})
+fs.writeFileSync('dist/index.html',html)

@@ -26,11 +26,16 @@
   }
   if(location.protocol==='https:')$('password').placeholder='房间密码（至少 8 位）'
   const socket=io({autoConnect:false,transports:['websocket']})
+  if(socket.cloud){
+    $('roomForm').querySelector('b').textContent='公网测试 · 房间 2 小时有效'
+    $('password').placeholder='房间密码（至少 8 位）'
+    $('joinStatus').textContent='每隔几秒同步编辑。请使用临时密码，不要上传敏感信息。'
+  }
   setInterval(()=>{
     if(!session||!ready)return
     const start=performance.now()
     socket.timeout(4000).emit('rtt',null,err=>{
-      $('rtt').textContent=err?'':Math.round(performance.now()-start)+' ms'
+      $('rtt').textContent=err?'':(socket.cloud?socket.ms:Math.round(performance.now()-start))+' ms'
     })
   },5000)
   const roles={host:'房主',editor:'编辑',viewer:'观察'}
@@ -41,6 +46,7 @@
   $('paper').append(overlay)
   $('roomBox').insertAdjacentHTML('beforeend','<label><input type="checkbox" id="cursors" checked> 显示队友指针</label>')
   const peers=new Map()
+  if(socket.cloud)$('cursors').parentElement.hidden=true
   let lastMove=0,peerFrame=0
   function showPeers(){
     peerFrame=0
@@ -199,10 +205,10 @@
     if(!session)return
     role=list.find(m=>m.id===session.id)?.role
     if(role==='viewer'&&drag)cancel()
-    $('play').title=role==='host'?'同步全员播放':'仅本机预览'
+    $('play').title=!socket.cloud&&role==='host'?'同步全员播放':'仅本机预览'
     $('mapName').disabled=$('clear').disabled=role!=='host'
     $('endRoom').hidden=role!=='host'
-    $('people').textContent='在线成员 '+list.filter(m=>m.online).length+' / 10'
+    $('people').textContent=(socket.cloud?'房间成员 ':'在线成员 ')+list.filter(m=>m.online).length+' / 10'
     $('members').replaceChildren()
     for(const m of list){
       const row=document.createElement('div'),label=document.createElement('span')
