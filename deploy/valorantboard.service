@@ -11,6 +11,7 @@ WorkingDirectory=/opt/valorantboard
 Environment=NODE_ENV=production
 Environment=PORT=4175
 Environment=BOARD_PUBLIC_HOST=dsgtacticboard.cloud
+Environment=BOARD_PUBLIC_PORT=27604
 Environment=BOARD_DB=/var/lib/valorantboard/rooms.sqlite
 ExecStart=/usr/bin/node web/server.ts --proxy
 Restart=always

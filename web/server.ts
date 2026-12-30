@@ -19,6 +19,9 @@ const hash=(password:string,code:string)=>password?scryptSync(password,code,32).
 const lan=process.argv.includes('--lan')
 const proxy=process.argv.includes('--proxy')
 const domain=proxy?(process.env.BOARD_PUBLIC_HOST||''):''
+const publicPort=proxy?(process.env.BOARD_PUBLIC_PORT||''):''
+if(publicPort&&(!/^\d{1,5}$/.test(publicPort)||Number(publicPort)<1||Number(publicPort)>65535))throw Error('BOARD_PUBLIC_PORT must be a valid TCP port')
+const publicOrigin=proxy?'https://'+domain+(publicPort?':'+publicPort:''):''
 const icp=proxy?(process.env.BOARD_ICP||'').trim():''
 if(icp&&!/^[\u4e00-\u9fffA-Za-z0-9 -]{6,50}$/.test(icp))throw Error('备案号格式不正确')
 if(proxy&&(lan||!/^([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(domain))){
@@ -53,7 +56,7 @@ const makeServer=()=>createServer((req,res)=>{
   const name=path==='/'?'/index.html':path
   let data=site.get(name)
   if(!data||req.method!=='GET'){res.writeHead(404);return res.end()}
-  if(name==='/index.html')data=data.replace("connect-src 'none'",proxy?"connect-src 'self' wss://"+domain:"connect-src 'self' ws://"+req.socket.localAddress+":"+address().port+" ws://localhost:"+address().port)
+  if(name==='/index.html')data=data.replace("connect-src 'none'",proxy?"connect-src 'self' wss://"+domain+(publicPort?':'+publicPort:''):"connect-src 'self' ws://"+req.socket.localAddress+":"+address().port+" ws://localhost:"+address().port)
     .replace('</footer>',icp?'</footer><p style="text-align:center"><a style="color:#d5c9be" href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer">'+icp+'</a></p>':'</footer>')
     .replace('</title>','</title>'+(lan?'<meta name="lan-address" content="'+host+':'+address().port+'">':''))
     .replace('</html>','<link rel="stylesheet" href="online.css"><script src="/socket.io/socket.io.js"></script><script src="online.js"></script></html>')
@@ -65,7 +68,7 @@ const http=makeServer()
 function address(){return http.address() as {port:number}}
 const io=new Server(http,{maxHttpBufferSize:1000000,allowRequest(req,done){
   const origin=req.headers.origin
-  if(proxy)return done(null,!origin||origin==='https://'+domain||origin==='https://servicewechat.com')
+  if(proxy)return done(null,!origin||origin===publicOrigin||origin==='https://servicewechat.com')
   const local=origin==='http://'+req.socket.localAddress+':'+address().port
   const client=req.socket.localAddress===host&&lan?origin==='https://servicewechat.com':origin==='http://localhost:'+address().port
   done(null,allowed(req.socket.remoteAddress)&&(!origin||local||client))

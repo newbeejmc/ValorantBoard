@@ -42,7 +42,7 @@ Vercel 版本使用 Blob 保存房间，并通过短轮询同步。它适合小�
 ### 将 dsgtacticboard.cloud 指向 VPS
 
 1. 在域名 DNS 管理页添加根域 A 记录，主机记录填 `@`，记录值填 `103.236.82.211`。如果要使用 `www`，再添加 CNAME 到 `dsgtacticboard.cloud`。删除会与新记录冲突的旧 A、AAAA 或 CNAME 记录。DNS 生效后，`dsgtacticboard.cloud` 应解析到这台 VPS。
-2. 在 VPS 防火墙和云厂商安全组放行 TCP 80、443。保留当前 SSH 管理端口，不要把 Node 的 4175 端口开放到公网。
+2. 天火云 NAT 转发设置为外部 TCP `27604` 到内部 TCP `443`，NAT 建站将域名 `dsgtacticboard.cloud` 的外部 80 指向内部 80。最终 HTTPS 地址为 `https://dsgtacticboard.cloud:27604/`。服务器防火墙只需允许相应内部入口和现有 SSH 管理端口，不要把 Node 的 4175 端口开放到公网。
 3. 在 VPS 安装 Node.js 24+、npm、Nginx 和 Certbot。Ubuntu 20.04 的系统 Node.js 版本可能过旧，可从 npmmirror 的 Node 发行镜像安装 Node 24。创建 `valorantboard` 系统用户，把仓库放在 `/opt/valorantboard`，并确保该用户可读项目文件。安装依赖后启用服务。
 
 ```sh
@@ -51,21 +51,27 @@ npm ci --registry=https://registry.npmmirror.com
 npm run setup
 sudo install -d -o valorantboard -g valorantboard /var/lib/valorantboard
 sudo install -m 0644 deploy/valorantboard.service /etc/systemd/system/valorantboard.service
-sudo install -m 0644 deploy/nginx-valorantboard.conf /etc/nginx/sites-available/valorantboard
+sudo install -m 0644 deploy/nginx-valorantboard-http.conf /etc/nginx/sites-available/valorantboard
 sudo ln -s /etc/nginx/sites-available/valorantboard /etc/nginx/sites-enabled/valorantboard
 sudo nginx -t
 sudo systemctl daemon-reload
 sudo systemctl enable --now valorantboard nginx
 sudo systemctl reload nginx
+sudo install -d -m 0755 /var/www/letsencrypt
+sudo certbot certonly --webroot -w /var/www/letsencrypt -d dsgtacticboard.cloud --non-interactive --agree-tos --register-unsafely-without-email
+sudo install -m 0644 deploy/nginx-valorantboard.conf /etc/nginx/sites-available/valorantboard
+sudo nginx -t
+sudo systemctl reload nginx
+sudo systemctl restart valorantboard
 ```
 
-`deploy/valorantboard.service` 将 Node 仅绑定到回环地址 4175，并把房间数据库写入 `/var/lib/valorantboard/rooms.sqlite`。DNS A 记录生效后，使用 `sudo certbot --nginx -d dsgtacticboard.cloud --non-interactive --agree-tos --register-unsafely-without-email` 签发证书并启用 HTTPS/WSS。Certbot timer 负责续期。若系统的 Node 可执行文件不在 `/usr/bin/node`，把服务文件里的 `ExecStart` 改成实际路径。确认 `systemctl status valorantboard nginx` 正常后，从外网打开 `https://dsgtacticboard.cloud/`，再用两个浏览器加入同一房间测试编辑和重连。
+`deploy/valorantboard.service` 将 Node 仅绑定到回环地址 4175，并把房间数据库写入 `/var/lib/valorantboard/rooms.sqlite`。需要先确认 HTTP-01 挑战路径可经 NAT 建站到达内部 80，证书签发成功后再安装 TLS 配置。Certbot timer 负责续期。若系统的 Node 可执行文件不在 `/usr/bin/node`，把服务文件里的 `ExecStart` 改成实际路径。确认 `systemctl status valorantboard nginx` 正常后，从外网打开 `https://dsgtacticboard.cloud:27604/`，再用两个浏览器加入同一房间测试编辑和重连。
 
 备案信息若需要显示在网页底部，可在服务文件中增加 `Environment=BOARD_ICP=你的备案号`，只填备案号文字，不包含网址。备案通过不代表 DNS 已生效，也不代替服务器接入商要求的接入备案手续。
 
 从 Vercel 切换时，在域名 DNS 管理页把网站记录改为 VPS 地址，并在 Vercel 项目中移除这个自定义域名，避免两个平台争用同一域名。切换不会自动迁移现有 Vercel Blob 房间，提醒房间成员保存战术并重新建房。验证新站正常后，可继续保留 `dsgtacticboard.vercel.app` 作为测试站。
 
-目前 DNS 查询没有返回 `dsgtacticboard.cloud` 的 A 记录，因此证书签发和公网验收要等 DNS 配置生效后完成。独立服务的容量取决于这台 VPS 的资源，SQLite 数据需纳入服务器备份。
+独立服务的容量取决于这台 VPS 的资源，SQLite 数据需纳入服务器备份。
 
 ## Vercel 网页测试站
 

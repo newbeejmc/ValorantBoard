@@ -10,7 +10,7 @@ assert.ok(endpoint(domain).startsWith('wss://'+domain+'/'))
 assert.equal(endpoint('bad.example.test'),'')
 assert.ok(endpoint('192.168.1.10').startsWith('ws://192.168.1.10:4174/'))
 const server=spawn(process.execPath,['web/server.ts','--proxy'],{
-  env:{...process.env,PORT:'0',BOARD_PUBLIC_HOST:domain,BOARD_DB:':memory:',BOARD_ICP:'TEST-ICP-ONLY'},
+  env:{...process.env,PORT:'0',BOARD_PUBLIC_HOST:domain,BOARD_PUBLIC_PORT:'27604',BOARD_DB:':memory:',BOARD_ICP:'TEST-ICP-ONLY'},
   stdio:['ignore','pipe','inherit']})
 const sockets=[]
 const limit=setTimeout(()=>{server.kill();process.exit(1)},20000)
@@ -19,15 +19,16 @@ async function run(){
   const url=line.toString().trim().split(' ')[1]
   assert.equal(new URL(url).hostname,'127.0.0.1')
   const html=await (await fetch(url)).text()
-  assert.ok(html.includes('wss://'+domain)&&!html.includes('ws://localhost'))
+  assert.ok(html.includes('wss://'+domain+':27604')&&!html.includes('ws://localhost'))
   assert.ok(html.includes('TEST-ICP-ONLY')&&html.includes('https://beian.miit.gov.cn/'))
   const client=origin=>{
     const s=io(url,{forceNew:true,transports:['websocket'],reconnection:false,extraHeaders:{Origin:origin}})
     sockets.push(s)
     return s
   }
-  await once(client('https://wrong.example.test'),'connect_error')
-  const web=client('https://'+domain)
+  await once(client('https://wrong.example.test:27604'),'connect_error')
+  await once(client('https://'+domain),'connect_error')
+  const web=client('https://'+domain+':27604')
   await once(web,'connect')
   const enter=(s,data)=>s.timeout(3000).emitWithAck('enter',data)
   assert.ok((await enter(web,{name:'A',create:true})).error)
@@ -41,13 +42,13 @@ async function run(){
   const reset=once(mini,'reset')
   web.emit('map',1)
   assert.equal((await reset)[0].map,1)
-  const replacement=client('https://'+domain)
+  const replacement=client('https://'+domain+':27604')
   await once(replacement,'connect')
   const restored=await enter(replacement,{name:'A',code:result.code,token:result.token})
   assert.equal(restored.id,result.id)
   assert.equal(restored.members.length,2)
   assert.equal(restored.state.map,1)
-  const poll=io(url,{forceNew:true,transports:['polling'],reconnection:false,extraHeaders:{Origin:'https://'+domain}})
+  const poll=io(url,{forceNew:true,transports:['polling'],reconnection:false,extraHeaders:{Origin:'https://'+domain+':27604'}})
   sockets.push(poll)
   await once(poll,'connect')
   assert.equal((await enter(poll,{name:'C',code:result.code,password})).members.length,3)
