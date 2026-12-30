@@ -1,3 +1,4 @@
+import { networkInterfaces } from 'node:os'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import { DatabaseSync } from 'node:sqlite'
@@ -15,7 +16,19 @@ type Room = {
 const rooms=new Map<string,Room>()
 const id=()=>randomBytes(20).toString('hex')
 const hash=(password:string,code:string)=>password?scryptSync(password,code,32).toString('hex'):''
-const port=Number(process.env.PORT??4173)
+const lan=process.argv.includes('--lan')
+const port=Number(process.env.PORT??(lan?4174:4173))
+const ipv4=(ip:string)=>ip.split('.').reduce((n,x)=>(n<<8)|Number(x),0)
+const adapter=lan?Object.entries(networkInterfaces())
+  .sort(([a],[b])=>Number(/wlan|wi-fi|无线/i.test(b))-Number(/wlan|wi-fi|无线/i.test(a)))
+  .flatMap(([,list])=>list||[])
+  .find(n=>n.family==='IPv4'&&!n.internal&&/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(n.address)
+    &&(!process.env.BOARD_LAN_IP||process.env.BOARD_LAN_IP===n.address)):undefined
+if(lan&&!adapter)throw Error('请连接局域网，或通过 BOARD_LAN_IP 指定本机私有 IPv4 地址')
+const host=adapter?.address||'127.0.0.1'
+function allowed(ip?:string){
+  return !adapter||!!ip&&((ipv4(ip)^ipv4(host))&ipv4(adapter.netmask))===0
+}
 const site=new Map<string,string>()
 for(const path of ['index.html','board.css','art.js','bounds.js','tactics.js','editor.js','board.js','benchmark.js','online.js','online.css']){
   site.set('/'+path,readFileSync(new URL(path,import.meta.url),'utf8'))
@@ -84,14 +97,14 @@ function apply(r:Room,m:Member,p:Patch){
   r.frames[p.step]=next;r.revision++
   return true
 }
-const host='127.0.0.1'
 const http=createServer((req,res)=>{
-  const path=new URL(req.url||'/','http://localhost').pathname
+  if(!allowed(req.socket.remoteAddress)){res.writeHead(403);return res.end()}
+  const path=(req.url||'/').split('?')[0]
   if(path==='/favicon.ico'){res.writeHead(204);return res.end()}
   const name=path==='/'?'/index.html':path
   let data=site.get(name)
   if(!data||req.method!=='GET'){res.writeHead(404);return res.end()}
-  if(name==='/index.html')data=data.replace("connect-src 'none'","connect-src 'self' ws://127.0.0.1:"+address().port+" ws://localhost:"+address().port)
+  if(name==='/index.html')data=data.replace("connect-src 'none'","connect-src 'self' ws://"+host+":"+address().port+(lan?"":" ws://localhost:"+address().port))
     .replace('</html>','<link rel="stylesheet" href="online.css"><script src="/socket.io/socket.io.js"></script><script src="online.js"></script></html>')
   const mime=name.endsWith('.css')?'text/css':name.endsWith('.js')?'text/javascript':'text/html'
   res.writeHead(200,{'Content-Type':mime+'; charset=utf-8','Cache-Control':'no-store'})
@@ -100,13 +113,15 @@ const http=createServer((req,res)=>{
 function address(){return http.address() as {port:number}}
 const io=new Server(http,{maxHttpBufferSize:1000000,allowRequest(req,done){
   const origin=req.headers.origin
-  done(null,!origin||['http://127.0.0.1:','http://localhost:'].some(base=>origin===base+address().port))
+  const local=origin==='http://'+host+':'+address().port
+  const client=lan?origin==='https://servicewechat.com':origin==='http://localhost:'+address().port
+  done(null,allowed(req.socket.remoteAddress)&&(!origin||local||client))
 }})
 const members=(r:Room)=>Array.from(r.members.values(),m=>({id:m.id,name:m.name,role:m.role,online:!!m.socket}))
 function roster(r:Room){persist(r);io.to(r.code).emit('members',members(r))}
 function state(r:Room){return {map:r.map,frames:r.frames,lengths:r.lengths,revision:r.revision}}
 // Only committed edits are persisted. Pointers, transient locks and previews stay in memory.
-const db=new DatabaseSync(process.env.BOARD_DB||fileURLToPath(new URL('../rooms.sqlite',import.meta.url)))
+const db=new DatabaseSync(process.env.BOARD_DB||fileURLToPath(new URL(lan?'../rooms.sqlite-lan':'../rooms.sqlite',import.meta.url)))
 db.exec('CREATE TABLE IF NOT EXISTS rooms (code TEXT PRIMARY KEY, saved INTEGER, body TEXT)')
 const write=db.prepare('INSERT OR REPLACE INTO rooms VALUES(?,?,?)')
 const drop=db.prepare('DELETE FROM rooms WHERE code=?')

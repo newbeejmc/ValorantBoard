@@ -2,7 +2,7 @@ const {chromium}=require('playwright-core')
 const {spawn}=require('node:child_process')
 const {once}=require('node:events')
 const assert=require('node:assert/strict')
-const server=spawn(process.execPath,['server.ts'],{env:{...process.env,PORT:'0',BOARD_DB:':memory:'},stdio:['ignore','pipe','inherit']})
+const server=spawn(process.execPath,['server.ts',...process.argv.slice(2)],{env:{...process.env,PORT:'0',BOARD_DB:':memory:'},stdio:['ignore','pipe','inherit']})
 let browser
 async function main(){
   const [line]=await once(server.stdout,'data')

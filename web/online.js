@@ -1,4 +1,4 @@
-// Loaded only by the loopback server. The bundled offline page has no network code.
+// Loaded only by the room server. The bundled offline page has no network code.
 ;(()=>{
   $('lobby').querySelector('h1').insertAdjacentHTML('afterend',`
     <div id="roomForm">
@@ -17,6 +17,12 @@
       <details open><summary id="people"></summary><div id="members"></div></details>
       <div class="row"><button id="leaveRoom">退出房间</button><button id="endRoom">关闭房间</button></div>
     </div>`)
+  if(!['localhost','127.0.0.1'].includes(location.hostname)){
+    const hint=document.createElement('small')
+    hint.textContent='小程序连接地址 · '+location.host
+    $('roomBox').prepend(hint)
+    $('roomForm').querySelector('b').textContent='局域网协作'
+  }
   const socket=io({autoConnect:false,transports:['websocket']})
   const roles={host:'房主',editor:'编辑',viewer:'观察'}
   let session=null,role='',pending=null
@@ -257,12 +263,12 @@
   socket.on('members',showMembers)
   socket.on('closed',leave)
   socket.on('disconnect',()=>{ready=false;if(session&&drag)cancel();if(session)$('net').textContent='连接中断，正在重连…'})
-  socket.on('connect_error',()=>{$('joinStatus').textContent='本机服务不可用，正在重试…'})
+  socket.on('connect_error',()=>{$('joinStatus').textContent='房间服务不可用，正在重试…'})
   $('createRoom').onclick=()=>enter(true)
   $('joinRoom').onclick=()=>enter(false)
   $('invite').onclick=async()=>{
-    try{await navigator.clipboard.writeText(location.href);$('net').textContent='已复制本机邀请链接'}
-    catch{prompt('复制本机邀请链接',location.href)}
+    try{await navigator.clipboard.writeText(location.href);$('net').textContent='已复制邀请链接'}
+    catch{prompt('复制邀请链接',location.href)}
   }
   $('leaveRoom').onclick=()=>leave('已退出房间',true)
   $('endRoom').onclick=()=>{if(confirm('关闭房间并断开所有成员？'))socket.emit('manage',{action:'close'})}
