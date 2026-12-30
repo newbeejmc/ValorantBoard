@@ -158,10 +158,30 @@ async function main(){
         b.clear()
       }
       b.mode('画笔');b.start(touch(50,50));b.end(touch(90,80))
-      b.mode('删除');b.start(touch(50,50))
+      b.mode('删除');b.start(touch(50,50));b.end(touch(50,50))
       if(b.items.length)throw Error('erase')
     })
     await page.waitForFunction(()=>Object.values(board.icons).filter(o=>o.ready).length===30)
+    await page.evaluate(()=>{
+      const b=board,t=(...xs)=>({touches:xs.map(x=>({x,y:180})),changedTouches:[]})
+      b.mode('警告');b.start(t(180));b.end(t(180))
+      b.mode('删除');b.start(t(180));b.start(t(130,230));b.move(t(100,300));b.end(t(100));b.end(t())
+      if(b.items.length!==1||b.data.zoom!==200||b.point(t(200))[0]!==b.items[0].p[0][0])throw Error('pinch')
+      b.resetView();b.clear()
+      for(const mode of ['测距','爆能器','警告','英雄']){
+        b.mode(mode);b.start(t(180));b.move(t(240));b.end(t())
+        if(!b.items.length)throw Error(mode)
+        if(mode==='英雄'){
+          b.toggleSight();b.resizePiece({detail:{value:14}})
+          const [x,y]=core.rotatePoint(b.items[0].p[0],b.turn())
+          b.mode('朝向');b.start({touches:[{x:x/4,y:y/4}]});b.move(t(30));b.end(t())
+          if(!Number.isFinite(b.items[0].angle))throw Error('facing')
+          b.toggleSight();b.resizePiece({detail:{value:1}})
+        }
+        b.clear()
+      }
+    })
+    console.log('PASS pinch anchor, delete cancellation, scale, direction, sight, markers and distance')
     if(url)await crossDevice(browser,page,url)
     assert.deepEqual(errors,[])
     console.log('PASS mini Page adapter: 13 maps, 30 agents, 120 skills, canvas, flip, snapping, undo, pen, delete;',size,'bytes')

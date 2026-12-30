@@ -2,7 +2,7 @@ const {connect,endpoint}=require('../../shared/socket.js')
 const roles={host:'房主',editor:'编辑',viewer:'观察'}
 const toast=title=>wx.showToast({title,icon:'none'})
 let sequence=0
-const {maps,catalog,geography,S,specs,specialSkills,rotatePoint,reflectPath,setBounds,snapPoint}=require('../../shared/core.js')
+const {maps,catalog,geography,S,specs,specialSkills,rotatePoint,reflectPath,setBounds,snapPoint,legalPoint,sightDistance}=require('../../shared/core.js')
 const teams=['#ff8569','#58ddbb']
 const agents=catalog.map(a=>({name:a.name,pic:'/assets/agents/'+a.en.toLowerCase().replace('/','-')+'.png'}))
 const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1])
@@ -21,10 +21,11 @@ function ring(c,x,y,r,alpha){
   c.beginPath();c.arc(x,y,r,0,tau);c.globalAlpha=alpha;c.fill();c.globalAlpha=1;c.stroke()
 }
 Page({
-  data:{panel:false,ready:false,status:'',address:'',nick:'',password:'',issue:'',code:'',step:0,
+  data:{zoom:100,sight:false,extras:['朝向','测距','爆能器','警告'],sizeIndex:1,
+    sizes:Array.from({length:15},(_,i)=>(40+i*10)+'%'),panel:false,ready:false,status:'',address:'',nick:'',password:'',issue:'',code:'',step:0,
     steps:Array.from({length:10},(_,i)=>'第 '+(i+1)+' 步'),map:0,names:maps.map(m=>m[0]),team:0,agents,...info(0),slot:'',mode:'英雄',
     tools:['英雄','移动','画笔','删除'],bounceMax:0,bounces:0,canUndo:false,count:0,
-    loading:'正在载入地图',hint:'选择英雄，轻触地图放置'},
+    loading:'正在载入地图',hint:'单指放置 · 双指缩放平移'},
   toggleRoom(){this.setData({panel:!this.data.panel,issue:''})},
   fill(e){this.setData({[e.currentTarget.dataset.field]:e.detail.value})},
   enter(e){
@@ -141,12 +142,13 @@ Page({
   onResize(){
     if(!this.canvas)return
     this.createSelectorQuery().select('#radar').boundingClientRect(r=>{
-      if(r){this.width=r.width;this.height=r.height;this.draw()}
+      if(r&&r.width&&r.height){this.cancel();this.width=r.width;this.height=r.height;this.draw()}
     }).exec()
   },
   loadMap(i){
+    this.view={x:0,y:0,k:1};this.gesture=null;this.setData({zoom:100})
     this.base=null;this.temp=null;this.items=[];this.history=[];this.flipSide=0
-    this.setData({map:i,count:0,canUndo:false,loading:'正在载入地图',slot:'',mode:'英雄',bounceMax:0,hint:'选择英雄，轻触地图放置'})
+    this.setData({map:i,count:0,canUndo:false,loading:'正在载入地图',slot:'',mode:'英雄',bounceMax:0,hint:'单指放置 · 双指缩放平移'})
     const name=maps[i][1],pic=this.canvas.createImage()
     this.pending=pic;this.geo=geography[name]
     pic.onload=()=>{
@@ -184,7 +186,7 @@ Page({
   },
   mode(mode){
     this.cancel()
-    this.setData({mode,slot:'',bounceMax:0,hint:({英雄:'轻触放置，拖动已有棋子',移动:'拖动棋子或技能调整位置',画笔:'在地图上拖动绘制路线',删除:'点击要删除的对象'})[mode]})
+    this.setData({mode,slot:'',bounceMax:0,hint:({朝向:'从棋子拖向目标方向',测距:'拖动测量直线距离',爆能器:'轻触放置爆能器',警告:'轻触放置警告',英雄:'轻触放置，拖动已有棋子',移动:'拖动棋子或技能调整位置',画笔:'在地图上拖动绘制路线',删除:'点击要删除的对象'})[mode]})
   },
   selectTool(e){this.mode(e.currentTarget.dataset.tool)},
   chooseSkill(e){
@@ -226,26 +228,51 @@ Page({
     const original=this.items
     if(this.items.length)wx.showModal({title:'清空战术板',content:'本次清空可撤销。',success:r=>{if(r.confirm&&this.items===original)this.commit([])}})
   },
+  resetView(){
+    this.cancel();this.view={x:0,y:0,k:1};this.setData({zoom:100});this.draw()
+  },
+  resizePiece(e){
+    this.setData({sizeIndex:Number(e.detail.value)});this.draw()
+  },
+  toggleSight(){this.setData({sight:!this.data.sight});this.draw()},
+  screenPoint(p){return [p.x*S/this.width,p.y*S/this.height]},
+  pinch(e){
+    const [a,b]=e.touches.map(p=>this.screenPoint(p))
+    const x=(a[0]+b[0])/2,y=(a[1]+b[1])/2,d=Math.max(1,dist(a,b))
+    if(!this.gesture){
+      this.cancel()
+      const v=this.view
+      this.gesture={x:(x-v.x)/v.k,y:(y-v.y)/v.k,d,k:v.k}
+      return
+    }
+    const g=this.gesture,k=Math.max(1,Math.min(5,g.k*d/g.d))
+    const limit=n=>Math.max(S*(1-k),Math.min(0,n))
+    this.view={x:limit(x-g.x*k),y:limit(y-g.y*k),k}
+    this.schedule()
+  },
   point(e){
-    const p=e.touches[0]||e.changedTouches[0]
-    return rotatePoint([p.x*S/this.width,p.y*S/this.height],-this.turn())
+    const [x,y]=this.screenPoint(e.touches[0]||e.changedTouches[0]),v=this.view
+    return rotatePoint([(x-v.x)/v.k,(y-v.y)/v.k],-this.turn())
   },
   start(e){
+    if(e.touches.length===2&&this.base)return this.pinch(e)
+    if(this.gesture)return
     if(!this.writable()||!this.base||e.touches.length!==1)return this.cancel()
     const p=this.point(e),{agent,mode,team,slot}=this.data
     let index=-1
     for(let i=this.items.length-1;i>=0;i--){
       const o=this.items[i]
-      if(mode==='英雄'&&o.t!=='站位')continue
-      if(o.p.some(q=>dist(q,p)<55)){index=i;break}
+      if((mode==='英雄'||mode==='朝向')&&o.t!=='站位')continue
+      if(o.p.some(q=>dist(q,p)<Math.max(34*this.scale(),55/this.view.k))){index=i;break}
     }
     if(mode==='删除'){
-      if(index>=0)this.commit(this.items.filter((_,i)=>i!==index))
+      if(index>=0)this.erase=this.items[index]
       return
     }
     const a=catalog[agent],color=teams[team]
-    if((mode==='移动'||mode==='英雄')&&index>=0){
-      this.temp={start:p,index,obj:this.items[index]}
+    if(mode==='朝向'&&index<0)return
+    if(['移动','英雄','朝向'].includes(mode)&&index>=0){
+      this.temp={orient:mode==='朝向',start:p,index,obj:this.items[index]}
       if(this.room)this.lock(this.items[index].id)
     }else if(mode==='移动')return
     else if(mode==='技能'){
@@ -257,14 +284,19 @@ Page({
         obj.p=[shooter.p[0]];obj.bounces=s.optional?this.data.bounces:s.count
       }
       this.temp={obj,s,spec:specs[id],length:0}
-    }else this.temp={obj:{t:mode==='英雄'?'站位':'画笔',color,hero:mode==='英雄'?a.name:'',p:[p]}}
+    }else this.temp={obj:{t:mode==='英雄'?'站位':mode,color,hero:mode==='英雄'?a.name:'',p:[p]}}
     this.move(e)
   },
   move(e){
+    if(e.touches.length===2&&this.base)return this.pinch(e)
+    if(this.gesture)return
     if(!this.temp)return
     if(e.touches.length>1)return this.cancel()
     const p=this.point(e),{obj:o,index,start,s={},spec}=this.temp
-    if(index!==undefined){
+    if(this.temp.orient){
+      const [x,y]=o.p[0]
+      if(dist(p,o.p[0])>4)this.temp.obj={...o,angle:Math.atan2(p[1]-y,p[0]-x)}
+    }else if(index!==undefined){
       const points=this.items[index].p.map(([x,y])=>[x+p[0]-start[0],y+p[1]-start[1]])
       this.temp.obj={...o,p:points}
     }else if(s.type==='bounce')o.p=reflectPath(this.mask,o.p[0],p,o.bounces,(s.max||Infinity)*this.geo.ppm)
@@ -274,14 +306,26 @@ Page({
         o.p.push(prev.map((v,i)=>v+(p[i]-v)*Math.min(1,left/d)))
         this.temp.length=(this.temp.length||0)+Math.min(left,d)
       }
-    }else if(o.t==='站位'||(spec&&spec.r))o.p=[p]
+    }else if(['站位','爆能器','警告'].includes(o.t)||(spec&&spec.r))o.p=[p]
     else o.p[1]=p
+    this.schedule()
+  },
+  schedule(){
     if(!this.scheduled){
       this.scheduled=true
       this.canvas.requestAnimationFrame(()=>{this.scheduled=false;this.draw()})
     }
   },
   end(e){
+    if(this.gesture){
+      if(!e.touches.length){this.gesture=null;this.setData({zoom:Math.round(this.view.k*100)})}
+      return
+    }
+    if(this.erase){
+      const target=this.erase;this.erase=null
+      if(this.items.includes(target))this.commit(this.items.filter(o=>o!==target))
+      return
+    }
     if(!this.temp)return
     if(e.changedTouches&&e.changedTouches.length)this.move(e)
     if(!this.temp)return
@@ -290,16 +334,47 @@ Page({
       const p=snapPoint(obj.p[0])
       if(!p)return this.cancel()
       obj.p=[p]
-    }else if((obj.t==='画笔'||['bounce','guide','flight','lane','divide','screen'].includes(s.type)||spec&&(spec.length||spec.sector))&&
+    }else if((['画笔','测距'].includes(obj.t)||['bounce','guide','flight','lane','divide','screen'].includes(s.type)||spec&&(spec.length||spec.sector))&&
       (obj.p.length<2||obj.p.length===2&&dist(...obj.p)<3))return this.cancel()
     const next=this.items.slice()
     next[index===undefined?next.length:index]=obj;this.commit(next)
   },
-  cancel(){this.release();this.temp=null;this.draw()},
+  cancel(){this.erase=null;this.gesture=null;this.release();this.temp=null;this.draw()},
+  facing(o){return o.angle===undefined?((o.color===teams[1]?1:-1)-this.geo.turn)*Math.PI/2:o.angle},
+  drawSight(c,list){
+    const smoke=[],walls=[],k=this.geo.ppm
+    for(const o of list){
+      const id=o.hero+o.key,m=specs[id]||{},s=specialSkills[id]||{}
+      const a=o.p[0],b=last(o.p)
+      if(o.t==='烟雾'||o.t==='技能'&&catalog.find(h=>h.name===o.hero).skills[o.key][1]==='烟'){
+        smoke.push([...(o.guided?b:a),m.r*k||dist(a,b)||o.radius||78])
+      }
+      if(o.t!=='技能'||o.p.length<2||!['霓虹C','海神Q','不死鸟C','星礈X','蝰蛇E','贤者C','维斯Q'].includes(id))continue
+      const t=Math.atan2(b[1]-a[1],b[0]-a[0]),u=Math.cos(t),v=Math.sin(t)
+      const at=(d,h=0)=>[a[0]+d*u-h*v,a[1]+d*v+h*u]
+      if(s.type==='lane')for(const side of [-1.75*k,1.75*k])walls.push([at(-1.5*k,side),at(45*k,side)])
+      else if(s.type==='divide')walls.push([at(-2*S),at(2*S)])
+      else if(s.type==='screen')walls.push([a,at(60*k)])
+      else for(let i=1;i<o.p.length;i++)walls.push([o.p[i-1],o.p[i]])
+    }
+    c.save();c.globalAlpha=.2
+    for(const o of list)if(o.t==='站位'&&legalPoint(o.p[0])){
+      const [x,y]=o.p[0]
+      c.fillStyle=o.color;c.beginPath();c.moveTo(...rotatePoint([x,y],this.turn()))
+      for(let i=0;i<=60;i++){
+        const t=this.facing(o)+103*Math.PI/180*(i/60-.5)
+        const d=sightDistance(this.mask,x,y,t,35*k,smoke,walls)
+        c.lineTo(...rotatePoint([x+d*Math.cos(t),y+d*Math.sin(t)],this.turn()))
+      }
+      c.fill()
+    }
+    c.restore()
+  },
+  scale(){return .8+.2*this.data.sizeIndex},
   draw(){
     if(!this.base)return
     const c=this.ctx
-    c.clearRect(0,0,720,720);c.save();c.scale(.5,.5)
+    c.clearRect(0,0,720,720);c.save();c.scale(.5,.5);c.translate(this.view.x,this.view.y);c.scale(this.view.k,this.view.k)
     c.lineCap='round';c.lineJoin='round';c.textAlign='center';c.textBaseline='middle'
     c.save();c.translate(S/2,S/2);c.rotate(this.turn()*Math.PI/2)
     c.drawImage(this.base,-S/2,-S/2,S,S);c.restore()
@@ -307,6 +382,7 @@ Page({
     for(const [name,x,y] of this.geo.points)if(/^[ABC]$/.test(name))c.fillText(name,...rotatePoint([x,y],this.turn()))
     const list=this.items.slice()
     if(this.temp)list[this.temp.index===undefined?list.length:this.temp.index]=this.temp.obj
+    if(this.data.sight)this.drawSight(c,list)
     for(const o of list)if(o.t!=='站位')this.paint(c,o)
     for(const o of list)if(o.t==='站位')this.paint(c,o)
     c.restore()
@@ -321,6 +397,9 @@ Page({
       c.font='bold 36px sans-serif';c.fillText(label,u,v)
     }
     if(o.t==='站位'){
+      c.translate(x,y);c.scale(this.scale(),this.scale());c.translate(-x,-y)
+      c.save();c.translate(x,y);c.rotate(this.facing(o)+this.turn()*Math.PI/2)
+      c.beginPath();c.moveTo(53,0);c.lineTo(29,-14);c.lineTo(29,14);c.fill();c.restore()
       ring(c,x,y,34,1)
       const icon=this.icons[o.hero]
       if(icon&&icon.ready){
@@ -359,7 +438,8 @@ Page({
       }
       const tip=s.type==='bounce'||s.type==='flight'
       const [a,b]=tip?[u,v]:[x,y]
-      ring(c,a,b,30,1);c.font='bold 38px sans-serif';c.fillStyle='#121416';c.fillText(o.key,a,b)
+      c.translate(a,b);c.scale(this.scale(),this.scale());c.translate(-a,-b)
+      ring(c,a,b,34,1);c.font='bold 38px sans-serif';c.fillStyle='#121416';c.fillText(o.key,a,b)
     }
     c.restore()
   }

@@ -104,25 +104,7 @@ function cacheMask(image){
   for(let i=0;i<mask.length;i++)mask[i]=pixels[i*4+3]<100?1:0
 }
 const facing=o=>o.angle??((o.color===colors[1]?Math.PI/2:-Math.PI/2)-(custom?0:geo().turn)*Math.PI/2)
-function ray(x,y,angle,limit,smokes,walls=[]){
-  const dx=Math.cos(angle),dy=Math.sin(angle)
-  for(const [[a,b],[u,v]] of walls){
-    const wx=u-a,wy=v-b,det=dx*wy-dy*wx
-    if(Math.abs(det)<1e-9)continue
-    const t=((a-x)*wy-(b-y)*wx)/det,h=((a-x)*dy-(b-y)*dx)/det
-    if(t>0&&t<limit&&h>=0&&h<=1)limit=t
-  }
-  for(const [u,v,r] of smokes){
-    const a=u-x,b=v-y,along=a*dx+b*dy,disc=r*r-(a*dy-b*dx)**2
-    if(a*a+b*b<r*r)return 0
-    if(along>0&&disc>=0)limit=Math.min(limit,along-Math.sqrt(disc))
-  }
-  for(let d=2;d<limit;d+=3){
-    const u=x+dx*d,v=y+dy*d
-    if(u<0||v<0||u>=S||v>=S||mask?.[(v>>1)*720+(u>>1)])return d
-  }
-  return limit
-}
+function ray(...args){return sightDistance(mask,...args)}
 function drawSight(c,list){
   if(!$('sight').checked)return
   const smokes=[],walls=[]

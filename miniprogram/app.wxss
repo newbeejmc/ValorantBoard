@@ -46,3 +46,20 @@ view{box-sizing:border-box}
 .room{padding:24rpx;background:#1b1e22;border-radius:18rpx;margin-bottom:18rpx;line-height:2;word-break:break-all}
 .room input{padding:16rpx 20rpx;margin:14rpx 0;background:#101214;border-radius:10rpx}
 .room .tool{flex:1;margin:8rpx;text-align:center}
+
+.extra{margin-top:8rpx}
+.extra .tool{font-size:21rpx}
+.shell{min-height:100vh}
+@media (orientation:portrait){
+.stage{height:min(92vw,calc(100vh - 720rpx - env(safe-area-inset-bottom)))}
+#radar{width:max(300rpx,min(92vw,calc(100vh - 720rpx - env(safe-area-inset-bottom))))}
+}
+@media (orientation:landscape){
+.shell{padding-left:calc(min(100vh,54vw) + 12px);padding-right:max(12px,env(safe-area-inset-right));min-height:0}
+.stage{width:min(100vh,54vw);height:min(100vh,54vw)}
+.network,.room,.room input{padding:5px 8px;margin:4px 0;font-size:13px}
+.extra .tool{font-size:11px}
+.extra,.skills{margin-top:5px}
+.team,.tool,.skill{padding:7px 1px}
+.tools,.skills{gap:3px}
+}

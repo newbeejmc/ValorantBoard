@@ -36,11 +36,16 @@
     <canvas id="radar" type="2d" disable-scroll="{{true}}" bindtouchstart="start" catchtouchmove="move" bindtouchend="end" bindtouchcancel="cancel"></canvas>
     <view wx:if="{{loading}}" class="loading">{{loading}}</view>
   </view>
-  <view class="hint row"><text>{{hint}}</text><text class="counter">{{count}} 枚</text></view>
+  <view class="hint row"><text>{{hint}}</text><text class="accent" bindtap="resetView">{{zoom}}% · 复位</text></view>
   <view class="tools row">
     <view wx:for="{{tools}}" wx:key="*this" data-tool="{{item}}" class="tool {{mode===item?'active':''}}" bindtap="selectTool">{{item}}</view>
     <view class="tool {{canUndo?'':'dim'}}" bindtap="undo">撤销</view>
     <view class="tool" bindtap="clear">清空</view>
+  </view>
+  <view class="tools row extra">
+    <view wx:for="{{extras}}" wx:key="*this" data-tool="{{item}}" class="tool {{mode===item?'active':''}}" bindtap="selectTool">{{item}}</view>
+    <view class="tool {{sight?'active':''}}" bindtap="toggleSight">视野</view>
+    <picker class="tool" range="{{sizes}}" value="{{sizeIndex}}" bindchange="resizePiece">棋 {{sizes[sizeIndex]}}</picker>
   </view>
   <view class="panel">
     <view class="caption row"><text>英雄选择</text><text class="muted">左右滑动 · {{agents.length}} 位</text></view>
