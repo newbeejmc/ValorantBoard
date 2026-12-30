@@ -31,11 +31,15 @@ export default async function handler(req,res){
     (req.headers.origin&&req.headers.origin!=='https://'+req.headers.host))return res.status(403).end()
   const data=req.body
   if(!data||typeof data!=='object'||Buffer.byteLength(JSON.stringify(data))>800000)return res.status(400).end()
-  const now=Date.now(),key=(req.headers['x-real-ip']||req.socket.remoteAddress)+':'+(data.event==='enter'?'join':'edit')
+  const now=Date.now(),kind=data.event==='enter'?'join':data.event==='sync'?'poll':'edit'
+  const key=(req.headers['x-real-ip']||req.socket.remoteAddress)+':'+kind
   if(limits.size>2000)for(const [k,v] of limits)if(v.until<=now)limits.delete(k)
   let quota=limits.get(key)
   if(!quota||quota.until<=now){quota={until:now+60000,n:0};limits.set(key,quota)}
-  if(++quota.n>(data.event==='enter'?15:180))return res.status(429).json({error:'请求过快，请稍后重试'})
+  if(++quota.n>({join:30,poll:400,edit:300})[kind]){
+    res.setHeader('Retry-After',String(Math.ceil((quota.until-now)/1000)))
+    return res.status(429).json({error:'请求过快，请稍后重试'})
+  }
   try{return res.json(await transact(store,data))}
   catch(e){console.error('storage',e.constructor.name);return res.status(503).json({error:'房间服务暂不可用，请稍后重试'})}
 }

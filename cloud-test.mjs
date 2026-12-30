@@ -46,6 +46,24 @@ try{
   console.log('PASS concurrent writers, conflict and viewer',live?'public HTTPS':hosted?'private blob':'memory')
 }finally{assert.ok((await send(owner,'manage',{action:'close'})).closed)}
 if(!hosted){
+  const leader=await enter('续期',null,password)
+  const req={code:leader.code,token:leader.token,event:'sync'}
+  const date=Date.now,start=date()
+  try{
+    for(let hour=1;hour<=5;hour++){
+      Date.now=()=>start+hour*3600000
+      assert.ok((await call(req)).state)
+    }
+    let attempts=0
+    const slow={...store,write:(...args)=>++attempts<=5?false:store.write(...args)}
+    const update={...req,op:crypto.randomUUID(),event:'map',body:2}
+    assert.equal((await transact(slow,update)).state.map,2)
+    assert.ok((await call(update)).replayed)
+    Date.now=()=>start+8*3600000
+    assert.match((await call(req)).error,/到期/)
+    console.log('PASS 5h active lease, write contention, replay and idle expiry')
+  }finally{Date.now=date}
+  let failed=0
   const {chromium}=await import('playwright-core')
   const html=readFileSync('dist/index.html')
   const server=createServer(async(req,res)=>{
@@ -53,7 +71,12 @@ if(!hosted){
       let body=''
       for await(const part of req)body+=part
       res.setHeader('Content-Type','application/json')
-      return res.end(JSON.stringify(await call(JSON.parse(body))))
+      const input=JSON.parse(body)
+      const result=await call(input)
+      if(input.event==='patch'&&failed++===0){
+        res.writeHead(503);return res.end('Temporary outage after write')
+      }
+      return res.end(JSON.stringify(result))
     }
     res.setHeader('Content-Type','text/html;charset=utf-8');res.end(html)
   })
@@ -78,7 +101,14 @@ if(!hosted){
       const r=await p.locator('#live').boundingBox()
       await p.mouse.click(r.x+r.width*n,r.y+r.height*.5)
     }
-    await Promise.all([mark(a,'#warnMark',.3),mark(b,'#spikeMark',.6)])
+    await mark(a,'#warnMark',.3)
+    await a.waitForFunction(()=>document.querySelector('#net').textContent.includes('重试'))
+    await mark(b,'#spikeMark',.6)
+    await a.waitForFunction(()=>document.querySelector('#net').textContent.includes('已连接'))
+    await b.context().setOffline(true)
+    await b.waitForFunction(()=>document.querySelector('#net').textContent.includes('重试'))
+    await b.context().setOffline(false)
+    await b.waitForFunction(()=>document.querySelector('#net').textContent.includes('已连接'))
     for(const p of [a,b])await p.waitForFunction(()=>frames[0].length===2)
     await b.click('#undo');await a.waitForFunction(()=>frames[0].length===1&&frames[0][0].t==='警告')
     await b.reload();await b.waitForSelector('#roomBox')

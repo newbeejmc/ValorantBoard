@@ -27,7 +27,7 @@
   if(location.protocol==='https:')$('password').placeholder='房间密码（至少 8 位）'
   const socket=io({autoConnect:false,transports:['websocket']})
   if(socket.cloud){
-    $('roomForm').querySelector('b').textContent='公网测试 · 房间 2 小时有效'
+    $('roomForm').querySelector('b').textContent='公网协作 · 连续闲置 2 小时过期'
     $('password').placeholder='房间密码（至少 8 位）'
     $('joinStatus').textContent='每隔几秒同步编辑。请使用临时密码，不要上传敏感信息。'
   }
@@ -87,6 +87,15 @@
   // Keep optimistic additions above committed items until the server orders them.
   const pendingAdds=new Set()
   let ready=false
+  socket.on('recovering',message=>{
+    if(!session)return
+    ready=false
+    if(drag)cancel()
+    $('net').textContent=message
+  })
+  socket.on('recovered',()=>{
+    if(session){ready=true;$('net').textContent='已连接 · 定时同步'}
+  })
   function writable(){
     if(ready&&role!=='viewer')return true
     statusText(ready?'观察者只能查看':'正在连接，暂时不能编辑')
