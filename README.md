@@ -35,6 +35,36 @@
 - 展开房间面板可邀请好友。分享卡片预填地址和房号，收件人仍需填写昵称及密码。局域网邀请需要能访问同一台电脑。房主可变更权限、移出成员、转让或关闭房间。延迟数值是应用层往返时间。
 - 更换服务端版本前请先保存重要战术，重新启动服务后在开发者工具重新编译。测试命令为 `npm run test:lan`，包括真实网页和小程序 Page 适配器联调。横屏、双指及微信分享还需真机验收。
 
+## 公网部署与域名
+
+Vercel 版本使用 Blob 保存房间，并通过短轮询同步。它适合小范围测试，受 Blob 并发写入和额度影响，可能返回“房间繁忙”。公网正式联机可改用本仓库自带的单机 Socket.IO 代理服务，房间状态保存在服务器 SQLite 中，网页与实时连接都由同一台 VPS 提供。
+
+### 将 dsgtacticboard.cloud 指向 VPS
+
+1. 在域名 DNS 管理页添加根域 A 记录，主机记录填 `@`，记录值填 `103.236.82.211`。如果要使用 `www`，再添加 CNAME 到 `dsgtacticboard.cloud`。删除会与新记录冲突的旧 A、AAAA 或 CNAME 记录。DNS 生效后，`dsgtacticboard.cloud` 应解析到这台 VPS。
+2. 在 VPS 防火墙和云厂商安全组放行 TCP 80、443。保留当前 SSH 管理端口，不要把 Node 的 4175 端口开放到公网。
+3. 在 VPS 安装 Node.js 24+、npm、Caddy 和 Git。创建 `valorantboard` 系统用户，把仓库放在 `/opt/valorantboard`，并确保该用户可读项目文件。安装依赖、验证素材并构建网页后启用服务。
+
+```sh
+cd /opt/valorantboard
+npm ci --registry=https://registry.npmmirror.com
+npm run setup
+sudo install -d -o valorantboard -g valorantboard /var/lib/valorantboard
+sudo install -m 0644 deploy/valorantboard.service /etc/systemd/system/valorantboard.service
+sudo install -m 0644 deploy/Caddyfile /etc/caddy/Caddyfile
+sudo systemctl daemon-reload
+sudo systemctl enable --now valorantboard
+sudo systemctl reload caddy
+```
+
+`deploy/valorantboard.service` 将 Node 仅绑定到回环地址 4175，并把房间数据库写入 `/var/lib/valorantboard/rooms.sqlite`。Caddy 对外提供 HTTPS/WSS 和自动证书。若系统的 Node 可执行文件不在 `/usr/bin/node`，把服务文件里的 `ExecStart` 改成实际路径。确认 `systemctl status valorantboard caddy` 正常后，从外网打开 `https://dsgtacticboard.cloud/`，再用两个浏览器加入同一房间测试编辑和重连。
+
+备案信息若需要显示在网页底部，可在服务文件中增加 `Environment=BOARD_ICP=你的备案号`，只填备案号文字，不包含网址。备案通过不代表 DNS 已生效，也不代替服务器接入商要求的接入备案手续。
+
+从 Vercel 切换时，在域名 DNS 管理页把网站记录改为 VPS 地址，并在 Vercel 项目中移除这个自定义域名，避免两个平台争用同一域名。切换不会自动迁移现有 Vercel Blob 房间，提醒房间成员保存战术并重新建房。验证新站正常后，可继续保留 `dsgtacticboard.vercel.app` 作为测试站。
+
+目前 DNS 查询没有返回 `dsgtacticboard.cloud` 的 A 记录，因此证书签发和公网验收要等 DNS 配置生效后完成。独立服务的容量取决于这台 VPS 的资源，SQLite 数据需纳入服务器备份。
+
 ## Vercel 网页测试站
 
 打开 https://dsgtacticboard.vercel.app ，填写昵称和至少 8 位的临时密码创建房间。队友打开邀请链接或输入六位房号，使用相同密码加入。单人模式仍可直接使用。房间与局域网隔离，微信小程序仍使用原有服务。

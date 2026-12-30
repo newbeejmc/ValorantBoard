@@ -19,6 +19,8 @@ const hash=(password:string,code:string)=>password?scryptSync(password,code,32).
 const lan=process.argv.includes('--lan')
 const proxy=process.argv.includes('--proxy')
 const domain=proxy?(process.env.BOARD_PUBLIC_HOST||''):''
+const icp=proxy?(process.env.BOARD_ICP||'').trim():''
+if(icp&&!/^[\u4e00-\u9fffA-Za-z0-9 -]{6,50}$/.test(icp))throw Error('备案号格式不正确')
 if(proxy&&(lan||!/^([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(domain))){
   throw Error('代理模式需要 BOARD_PUBLIC_HOST 域名，且不能与 --lan 同时启用')
 }
@@ -52,6 +54,7 @@ const makeServer=()=>createServer((req,res)=>{
   let data=site.get(name)
   if(!data||req.method!=='GET'){res.writeHead(404);return res.end()}
   if(name==='/index.html')data=data.replace("connect-src 'none'",proxy?"connect-src 'self' wss://"+domain:"connect-src 'self' ws://"+req.socket.localAddress+":"+address().port+" ws://localhost:"+address().port)
+    .replace('</footer>',icp?'</footer><p style="text-align:center"><a style="color:#d5c9be" href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer">'+icp+'</a></p>':'</footer>')
     .replace('</title>','</title>'+(lan?'<meta name="lan-address" content="'+host+':'+address().port+'">':''))
     .replace('</html>','<link rel="stylesheet" href="online.css"><script src="/socket.io/socket.io.js"></script><script src="online.js"></script></html>')
   const mime=name.endsWith('.css')?'text/css':name.endsWith('.js')?'text/javascript':'text/html'
@@ -97,6 +100,16 @@ function closeRoom(r:Room){
   io.to(r.code).emit('closed','房间已关闭')
   io.in(r.code).disconnectSockets(true)
 }
+const attemptsByIp=new Map<string,{until:number,count:number}>()
+function canEnter(socket:Socket){
+  if(!proxy)return true
+  const ip=String(socket.handshake.headers['x-forwarded-for']||socket.handshake.address).split(',').pop()!.trim()
+  const now=Date.now()
+  if(attemptsByIp.size>512)for(const [key,v] of attemptsByIp)if(v.until<=now)attemptsByIp.delete(key)
+  let v=attemptsByIp.get(ip)
+  if(!v||v.until<=now){v={until:now+60000,count:0};attemptsByIp.set(ip,v)}
+  return ++v.count<=40
+}
 io.on('connection',socket=>{
   let room:Room|undefined,me:Member|undefined
   let attempts=0
@@ -104,6 +117,7 @@ io.on('connection',socket=>{
     if(typeof ack!=='function'||room)return
     const fail=(error:string)=>ack({error})
     if(proxy&&++attempts>5)return fail('请重新连接后再试')
+    if(!data?.token&&!canEnter(socket))return fail('加入过于频繁，请稍后重试')
     const name=String(data?.name??'').trim().slice(0,16)
     if(!name)return fail('请输入昵称')
     const password=String(data.password??'').slice(0,64)
@@ -120,8 +134,13 @@ io.on('connection',socket=>{
     }else{
       r=rooms.get(data.code)
       if(!r)return fail('房间不存在或已关闭')
-      member=Array.from(r.members.values()).find(m=>m.token===data.token&&!m.socket)
+      member=Array.from(r.members.values()).find(m=>m.token===data.token)
       if(data.token&&!member)return fail('该身份已失效，请重新加入')
+      // A refresh can arrive before the previous transport times out.
+      if(member?.socket){
+        member.socket.emit('closed','已在新连接中恢复房间')
+        member.socket.disconnect(true)
+      }
       if(!member&&hash(password,r.code)!==r.password)return fail('房间密码错误')
       if(!member&&!r.members.size)return fail('房间已过期，请重新创建')
       if(!member&&r.members.size>=10)return fail('房间已满')
@@ -131,7 +150,7 @@ io.on('connection',socket=>{
     const wasEmpty=r.emptySince
     r.members.set(me.id,me);r.emptySince=0
     if(wasEmpty)setTimeout(()=>{
-      if(!rooms.has(r.code)||r.emptySince)return
+      if(rooms.get(r.code)!==r||r.emptySince)return
       for(const m of r.members.values())if(!m.socket)r.members.delete(m.id)
       handoff(r)
     },30000).unref()
@@ -199,12 +218,13 @@ io.on('connection',socket=>{
   socket.on('disconnect',()=>{
     if(!room||!me)return
     const r=room,m=me
+    if(m.socket!==socket)return
     io.to(r.code).emit('presence',{id:m.id})
     unlock(r,m);m.socket=undefined
     if(!members(r).some(x=>x.online))r.emptySince=Date.now()
     roster(r)
     setTimeout(()=>{
-      if(m.socket||!r.members.has(m.id)||!rooms.has(r.code))return
+      if(m.socket||!r.members.has(m.id)||rooms.get(r.code)!==r)return
       if(!members(r).some(x=>x.online))return
       r.members.delete(m.id)
       handoff(r)
