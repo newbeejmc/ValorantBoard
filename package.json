@@ -9,7 +9,7 @@
     "setup": "node setup.cjs",
     "start": "cd web && node server.ts",
     "start:lan": "cd web && node server.ts --lan",
-    "test:lan": "cd web && node browser-test.cjs --lan",
+    "test:lan": "node mini-test.cjs --lan && cd web && node browser-test.cjs --lan",
     "test": "cd web && node setup.cjs && node test.cjs && node room-test.cjs && node recovery-test.cjs",
     "test:load": "cd web && node load-test.cjs",
     "test:browser": "cd web && node browser-test.cjs",

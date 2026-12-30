@@ -41,3 +41,8 @@ view{box-sizing:border-box}
 .agent image{width:40px;height:40px}
 .shell,.agent,.tool,.skill,.muted,.counter,.hint{font-size:12px}
 }
+
+.network{padding:12rpx 20rpx;background:#202328;color:#81e4cd;border-radius:14rpx;margin-bottom:12rpx}
+.room{padding:24rpx;background:#1b1e22;border-radius:18rpx;margin-bottom:18rpx;line-height:2;word-break:break-all}
+.room input{padding:16rpx 20rpx;margin:14rpx 0;background:#101214;border-radius:10rpx}
+.room .tool{flex:1;margin:8rpx;text-align:center}

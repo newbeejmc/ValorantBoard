@@ -9,6 +9,29 @@
     </view>
     <view class="flip" bindtap="flip">⇅ 翻转</view>
   </view>
+  <view class="network row">
+    <view class="accent" bindtap="toggleRoom">{{status ? status+' · '+code : '局域网协作'}}  ›</view>
+    <text wx:if="{{ready}}">{{roleName}} · {{online}} 人</text>
+    <picker wx:if="{{ready}}" range="{{steps}}" value="{{step}}" bindchange="pickStep">{{steps[step]}} ⌄</picker>
+    <text wx:if="{{!status}}" class="muted">单人草稿</text>
+  </view>
+  <view wx:if="{{panel}}" class="room">
+    <view class="row"><text>局域网协作</text><text class="accent" bindtap="toggleRoom">收起</text></view>
+    <block wx:if="{{!status}}">
+      <view class="muted">连接同一 Wi-Fi，输入电脑网页显示的地址</view>
+      <input value="{{address}}" data-field="address" bindinput="fill" placeholder="电脑 IP 或 IP:端口" maxlength="21"/>
+      <input value="{{nick}}" data-field="nick" bindinput="fill" placeholder="你的昵称" maxlength="16"/>
+      <input value="{{code}}" data-field="code" bindinput="fill" placeholder="六位房号（新建留空）" type="number" maxlength="6"/>
+      <input value="{{password}}" data-field="password" bindinput="fill" password="{{true}}" placeholder="房间密码（建议设置）" maxlength="64"/>
+      <view class="accent">{{issue}}</view>
+      <view class="row"><view class="tool" bindtap="enter" data-action="create">新建空房间</view><view class="tool active" bindtap="enter" data-action="join">加入房间</view></view>
+    </block>
+    <block wx:else>
+      <view>{{address}} · {{status}} {{code}}</view>
+      <view wx:if="{{ready}}">在线 · {{people}}</view>
+      <view class="tool active" bindtap="leaveRoom">退出并返回单人草稿</view>
+    </block>
+  </view>
   <view class="stage">
     <canvas id="radar" type="2d" disable-scroll="{{true}}" bindtouchstart="start" catchtouchmove="move" bindtouchend="end" bindtouchcancel="cancel"></canvas>
     <view wx:if="{{loading}}" class="loading">{{loading}}</view>

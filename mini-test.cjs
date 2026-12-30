@@ -30,11 +30,79 @@ for(const p of files.filter(p=>p.endsWith('.png'))){
   assets['/'+p.replaceAll('\\','/')]='data:image/png;base64,'+fs.readFileSync(path.join(root,p)).toString('base64')
 }
 assert.equal(Object.keys(assets).length,43)
+async function crossDevice(browser,page,url){
+  const web=await browser.newPage({viewport:{width:1440,height:960}})
+  const errors=[]
+  web.on('pageerror',e=>errors.push(e.message))
+  web.setDefaultTimeout(7000);page.setDefaultTimeout(7000)
+  await web.goto(url)
+  await web.fill('#nickname','电脑');await web.fill('#password','test-lan')
+  await web.click('#createRoom');await web.waitForSelector('#roomBox')
+  const code=await web.inputValue('#roomCode')
+  await page.evaluate(code=>{
+    wx.connectSocket=({url})=>{
+      const sock=window.socket=new WebSocket(url)
+      return {send:o=>sock.send(o.data),close:()=>sock.close(),
+        onError:f=>sock.onerror=f,onClose:f=>sock.onclose=f,onMessage:f=>sock.onmessage=f}
+    }
+    window.touch=(x,y)=>({touches:[{x,y}],changedTouches:[{x,y}]})
+    window.place=()=>{board.mode('英雄');board.start(touch(140,130));board.end(touch(140,130))}
+    place()
+    board.setData({address:location.host,nick:'手机',code,password:'test-lan'})
+    board.enter({currentTarget:{dataset:{action:'join'}}})
+  },code)
+  await page.waitForFunction(()=>board.data.ready&&board.base&&board.data.online===2)
+  await page.evaluate(()=>place())
+  await web.waitForFunction(()=>frames[0].some(o=>o.t==='站位'))
+  const rect=await web.locator('#live').boundingBox()
+  await web.click('#warnMark')
+  await web.mouse.click(rect.x+rect.width*.3,rect.y+rect.height*.4)
+  await page.waitForFunction(()=>board.items.length===2&&!board.busy)
+  await page.evaluate(()=>board.undo())
+  await web.waitForFunction(()=>frames[0].length===1&&frames[0][0].t==='警告')
+  await page.waitForFunction(()=>!board.busy)
+  await page.evaluate(()=>{
+    board.chooseSkill({currentTarget:{dataset:{key:'C'}}})
+    board.start(touch(60,60));board.end(touch(160,140))
+  })
+  await web.waitForFunction(()=>frames[0].some(o=>o.key==='C'))
+  await web.click('#copy')
+  await page.waitForFunction(()=>board.frames[1].length===2)
+  await page.evaluate(()=>{board.selectStep(1);place()})
+  await web.waitForFunction(()=>frames[1].length===3)
+  await page.evaluate(()=>socket.close())
+  await page.waitForFunction(()=>board.data.status==='重连中')
+  await web.locator('#members select').selectOption('viewer')
+  await page.waitForFunction(()=>board.data.ready&&board.data.role==='viewer')
+  await page.evaluate(()=>place())
+  assert.equal(await page.evaluate(()=>board.items.length),2)
+  web.once('dialog',d=>d.accept())
+  await web.selectOption('#mapName','1')
+  await page.waitForFunction(()=>board.base&&board.data.map===1&&!board.items.length)
+  await page.evaluate(()=>board.leaveRoom())
+  await page.waitForFunction(()=>board.base&&board.items.length===1&&!board.room)
+  await web.waitForFunction(()=>document.getElementById('members').children.length===1)
+  assert.deepEqual(errors,[])
+  console.log('PASS LAN web + mini Page: password, bidirectional edits, personal undo, skills, steps, reconnect, viewer, reset and draft restore')
+}
 async function main(){
+  let server
   const browser=await chromium.launch({channel:process.env.BROWSER||'chrome'})
   try{
     const page=await browser.newPage(),errors=[]
     page.on('pageerror',e=>errors.push(e.message))
+    let url
+    if(process.argv.includes('--lan')){
+      server=require('node:child_process').spawn(process.execPath,['web/server.ts','--lan'],{
+        env:{...process.env,PORT:'0',BOARD_DB:':memory:'},stdio:['ignore','pipe','inherit']})
+      const ready=await Promise.race([
+        require('node:events').once(server.stdout,'data'),
+        require('node:events').once(server,'exit').then(()=>{throw Error('LAN unavailable')})
+      ])
+      url=String(ready[0]).trim().split(' ')[1]
+      // Establish an actual LAN origin before installing the Page adapter.
+      await page.goto(url+'/online.css')
+    }
     await page.setContent('<canvas id="radar"></canvas>')
     await page.evaluate(images=>{
       window.module={exports:{}}
@@ -55,7 +123,7 @@ async function main(){
         })
       }
     },assets)
-    for(const source of [read('shared/core.js'),code])await page.addScriptTag({content:'(function(){'+source+'\n})()'})
+    for(const source of [read('shared/core.js'),"window.core=module.exports;window.module={exports:{}}",read('shared/socket.js'),"window.require=p=>p.includes('socket')?module.exports:window.core",code])await page.addScriptTag({content:'(function(){'+source+'\n})()'})
     await page.evaluate(handlers=>{
       for(const name of handlers)if(typeof board[name]!=='function')throw Error(name)
       board.onReady()
@@ -66,7 +134,7 @@ async function main(){
       await page.evaluate(()=>{
         const b=board,touch=(x,y)=>({touches:[{x,y}],changedTouches:[{x,y}]})
         b.start(touch(0,0));b.end(touch(0,0))
-        if(!module.exports.legalPoint(b.items[0].p[0]))throw Error('snap')
+        if(!core.legalPoint(b.items[0].p[0]))throw Error('snap')
         b.flip();b.undo()
         if(b.items.length)throw Error('undo')
       })
@@ -92,8 +160,9 @@ async function main(){
       if(b.items.length)throw Error('erase')
     })
     await page.waitForFunction(()=>Object.values(board.icons).filter(o=>o.ready).length===30)
+    if(url)await crossDevice(browser,page,url)
     assert.deepEqual(errors,[])
     console.log('PASS mini Page adapter: 13 maps, 30 agents, 120 skills, canvas, flip, snapping, undo, pen, delete;',size,'bytes')
-  }finally{await browser.close()}
+  }finally{if(server)server.kill();await browser.close()}
 }
 main().catch(e=>{console.error(e);process.exitCode=1})

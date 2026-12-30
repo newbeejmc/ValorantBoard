@@ -1,3 +1,7 @@
+const {connect,endpoint}=require('../../shared/socket.js')
+const roles={host:'房主',editor:'编辑',viewer:'观察'}
+const toast=title=>wx.showToast({title,icon:'none'})
+let sequence=0
 const {maps,catalog,geography,S,specs,specialSkills,rotatePoint,reflectPath,setBounds,snapPoint}=require('../../shared/core.js')
 const teams=['#ff8569','#58ddbb']
 const agents=catalog.map(a=>({name:a.name,pic:'/assets/agents/'+a.en.toLowerCase().replace('/','-')+'.png'}))
@@ -17,9 +21,113 @@ function ring(c,x,y,r,alpha){
   c.beginPath();c.arc(x,y,r,0,tau);c.globalAlpha=alpha;c.fill();c.globalAlpha=1;c.stroke()
 }
 Page({
-  data:{map:0,names:maps.map(m=>m[0]),team:0,agents,...info(0),slot:'',mode:'英雄',
+  data:{panel:false,ready:false,status:'',address:'',nick:'',password:'',issue:'',code:'',step:0,
+    steps:Array.from({length:10},(_,i)=>'第 '+(i+1)+' 步'),map:0,names:maps.map(m=>m[0]),team:0,agents,...info(0),slot:'',mode:'英雄',
     tools:['英雄','移动','画笔','删除'],bounceMax:0,bounces:0,canUndo:false,count:0,
     loading:'正在载入地图',hint:'选择英雄，轻触地图放置'},
+  toggleRoom(){this.setData({panel:!this.data.panel,issue:''})},
+  fill(e){this.setData({[e.currentTarget.dataset.field]:e.detail.value})},
+  enter(e){
+    if(this.room||!this.canvas)return
+    const {address,nick,code,password,map}=this.data
+    const url=endpoint(address),create=e.currentTarget.dataset.action==='create'
+    if(!url||!nick.trim()||!create&&!/^\d{6}$/.test(code)){
+      return this.setData({issue:'请输入电脑内网 IP、昵称，加入时需填六位房号'})
+    }
+    this.cancel()
+    this.local={map,items:this.items,history:this.history,flip:this.flipSide}
+    this.setData({status:'连接中',issue:''})
+    this.room=connect(url,{create,name:nick,code,password,map},(event,r)=>{
+      if(event==='closed')return this.exitRoom(r)
+      if(event==='retry'){
+        this.cancel();this.busy=false
+        return this.setData({status:'重连中',ready:false})
+      }
+      if(event==='joined'){
+        this.me=r.id
+        this.setData({panel:false,password:'',ready:true,code:r.code,status:'已连接'})
+        this.roster(r.members);this.restore(r.state)
+      }
+      if(event==='members')this.roster(r)
+      if(event==='reset')this.restore(r)
+      if(event==='patch')this.applyPatch(r)
+      if(event==='playback'&&!this.busy)this.selectStep(r.step)
+    })
+  },
+  roster(list){
+    const self=list.find(m=>m.id===this.me)
+    if(!self)return
+    if(self.role==='viewer')this.cancel()
+    this.setData({role:self.role,roleName:roles[self.role],people:list.filter(m=>m.online).map(m=>m.name).join('、'),
+      online:list.filter(m=>m.online).length})
+  },
+  restore(state){
+    this.cancel();this.busy=false;this.frames=state.frames
+    this.loadMap(state.map);this.selectStep(0)
+  },
+  selectStep(step){
+    if(this.busy||!this.frames)return
+    this.cancel();this.history=[];this.items=this.frames[step]
+    this.setData({step});this.update()
+  },
+  pickStep(e){this.selectStep(Number(e.detail.value))},
+  leaveRoom(){this.exitRoom('')},
+  onUnload(){this.release();if(this.room)this.room.leave()},
+  exitRoom(issue){
+    this.cancel()
+    if(this.room)this.room.leave()
+    this.room=null;this.frames=null;this.busy=false
+    const {map,items,history,flip}=this.local
+    this.loadMap(map);this.items=items;this.history=history;this.flipSide=flip
+    this.setData({ready:false,status:'',password:'',panel:!!issue,issue,step:0,role:''})
+    this.update()
+  },
+  writable(){return !this.room||this.data.ready&&!this.busy&&this.data.role!=='viewer'},
+  release(){
+    clearInterval(this.renew)
+    if(this.renew&&this.room)this.room.emit('release',null)
+    this.renew=null
+  },
+  lock(id){
+    const drag=this.temp,request=()=>this.room.emit('lock',{id,step:this.data.step},ok=>{
+      if(!ok&&this.temp===drag){this.cancel();toast('其他成员正在操作')}
+    })
+    this.renew=setInterval(request,2000);request()
+  },
+  applyPatch(p){
+    const items=new Map(this.frames[p.step].map(o=>[o.id,o]))
+    for(const c of p.changes){
+      if(c.after)items.set(c.id,c.after)
+      else items.delete(c.id)
+    }
+    this.frames[p.step]=Array.from(items.values())
+    if(p.step!==this.data.step)return
+    this.items=this.frames[p.step]
+    if(this.temp&&this.temp.index!==undefined){
+      const id=this.temp.obj.id
+      if(p.changes.some(c=>c.id===id))this.cancel()
+      else this.temp.index=this.items.findIndex(o=>o.id===id)
+    }
+    this.refresh()
+  },
+  submit(changes,undo=false){
+    this.temp=null
+    if(!changes.length)return this.cancel()
+    const patch={changes,map:this.data.map,step:this.data.step},frames=this.frames
+    this.busy=true
+    this.room.emit('patch',patch,r=>{
+      if(this.frames!==frames)return
+      this.busy=false
+      if(r.error){this.restore(r.state);toast(r.error);return}
+      if(undo)this.history.pop()
+      else{
+        this.history.push(changes.map(c=>({id:c.id,before:c.after,after:c.before})))
+        if(this.history.length>50)this.history.shift()
+      }
+      this.applyPatch(patch)
+    })
+    this.release()
+  },
   onReady(){
     this.items=[];this.history=[];this.icons={};this.flipSide=0
     this.createSelectorQuery().select('#radar').fields({node:true,size:true}).exec(res=>{
@@ -58,6 +166,13 @@ Page({
   changeMap(e){
     const i=Number(e.detail.value)
     if(i===this.data.map||!this.canvas)return
+    if(this.room){
+      if(!this.writable()||this.data.role!=='host')return toast('仅房主可切换地图')
+      const current=this.frames
+      return wx.showModal({title:'切换房间地图',content:'将清空所有成员的 10 步战术。',success:r=>{
+        if(r.confirm&&current===this.frames)this.room.emit('map',i)
+      }})
+    }
     if(!this.items.length)return this.loadMap(i)
     wx.showModal({title:'切换地图',content:'切换后清空当前站位与标注。',success:r=>{if(r.confirm)this.loadMap(i)}})
   },
@@ -81,23 +196,42 @@ Page({
   },
   cycle(){this.setData({bounces:(this.data.bounces+1)%(this.data.bounceMax+1)})},
   commit(next){
+    if(this.room){
+      if(!this.writable())return this.cancel()
+      const before=new Map(this.items.map(o=>[o.id,o])),changes=[]
+      for(const o of next){
+        if(!o.id)o.id=this.me+'-'+Date.now()+'-'+(++sequence)
+        if(before.get(o.id)!==o)changes.push({id:o.id,before:before.get(o.id)||null,after:o})
+        before.delete(o.id)
+      }
+      for(const [id,obj] of before)changes.push({id,before:obj,after:null})
+      return this.submit(changes)
+    }
     this.history.push(this.items)
     if(this.history.length>50)this.history.shift()
     this.items=next;this.update()
   },
   update(){
-    this.temp=null;this.setData({canUndo:!!this.history.length,count:this.items.filter(o=>o.t==='站位').length});this.draw()
+    this.temp=null;this.refresh()
   },
-  undo(){if(this.history.length){this.items=this.history.pop();this.update()}},
+  refresh(){
+    this.setData({canUndo:!!this.history.length,count:this.items.filter(o=>o.t==='站位').length});this.draw()
+  },
+  undo(){
+    if(!this.writable()||!this.history.length)return
+    if(this.room)return this.submit(last(this.history),true)
+    if(this.history.length){this.items=this.history.pop();this.update()}},
   clear(){
-    if(this.items.length)wx.showModal({title:'清空战术板',content:'本次清空可撤销。',success:r=>{if(r.confirm)this.commit([])}})
+    if(!this.writable()||this.room&&this.data.role!=='host')return toast('仅房主可清空')
+    const original=this.items
+    if(this.items.length)wx.showModal({title:'清空战术板',content:'本次清空可撤销。',success:r=>{if(r.confirm&&this.items===original)this.commit([])}})
   },
   point(e){
     const p=e.touches[0]||e.changedTouches[0]
     return rotatePoint([p.x*S/this.width,p.y*S/this.height],-this.turn())
   },
   start(e){
-    if(!this.base||e.touches.length!==1)return this.cancel()
+    if(!this.writable()||!this.base||e.touches.length!==1)return this.cancel()
     const p=this.point(e),{agent,mode,team,slot}=this.data
     let index=-1
     for(let i=this.items.length-1;i>=0;i--){
@@ -112,10 +246,11 @@ Page({
     const a=catalog[agent],color=teams[team]
     if((mode==='移动'||mode==='英雄')&&index>=0){
       this.temp={start:p,index,obj:this.items[index]}
+      if(this.room)this.lock(this.items[index].id)
     }else if(mode==='移动')return
     else if(mode==='技能'){
       const id=a.name+slot,s=specialSkills[id]||{}
-      const obj={t:'技能',hero:a.name,key:slot,team:color,color:a.color,p:[p]}
+      const obj={t:'技能',hero:a.name,key:slot,team:color,color:a.color,p:[p],radius:5*this.geo.ppm,metric:!!specs[id],guided:['flight','guide'].includes(s.type)}
       if(s.type==='bounce'){
         const shooter=this.items.slice().reverse().find(o=>o.t==='站位'&&o.hero===a.name&&o.color===color)
         if(!shooter)return wx.showToast({title:'请先放置己方'+a.name,icon:'none'})
@@ -160,7 +295,7 @@ Page({
     const next=this.items.slice()
     next[index===undefined?next.length:index]=obj;this.commit(next)
   },
-  cancel(){this.temp=null;this.draw()},
+  cancel(){this.release();this.temp=null;this.draw()},
   draw(){
     if(!this.base)return
     const c=this.ctx
@@ -179,19 +314,24 @@ Page({
   paint(c,o){
     const points=o.p.map(p=>rotatePoint(p,this.turn())),[x,y]=points[0],[u,v]=last(points)
     c.save();c.fillStyle=c.strokeStyle=o.color;c.lineWidth=7
-    if(o.t==='画笔')path(c,points)
+    if(['画笔','路线','测距'].includes(o.t))path(c,points)
+    if(['范围','烟雾'].includes(o.t))ring(c,x,y,dist(points[0],last(points))||o.radius||78,.28)
+    if(['测距','文字','安包','爆能器','警告'].includes(o.t)){
+      const label=o.t==='测距'?(dist(points[0],last(points))/this.geo.ppm).toFixed(1)+'m':o.t==='文字'?o.text:o.t
+      c.font='bold 36px sans-serif';c.fillText(label,u,v)
+    }
     if(o.t==='站位'){
       ring(c,x,y,34,1)
       const icon=this.icons[o.hero]
       if(icon&&icon.ready){
         c.beginPath();c.arc(x,y,31,0,tau);c.clip();c.drawImage(icon.pic,x-31,y-31,62,62)
       }else{
-        if(!icon){
+        if(!icon&&agents.some(a=>a.name===o.hero)){
           const pic=this.canvas.createImage(),entry=this.icons[o.hero]={pic}
           pic.onload=()=>{entry.ready=true;this.draw()}
           pic.src=agents.find(a=>a.name===o.hero).pic
         }
-        c.fillStyle='#111';c.font='bold 30px sans-serif';c.fillText(o.hero[0],x,y)
+        c.fillStyle='#111';c.font='bold 30px sans-serif';c.fillText(o.hero[0]||"●",x,y)
       }
     }
     if(o.t==='技能'){
