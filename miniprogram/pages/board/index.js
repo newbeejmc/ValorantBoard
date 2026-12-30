@@ -169,7 +169,36 @@ Page({
   },
   backToEdit(){this.endPreview();this.broadcast()},
   toggleRoom(){this.setData({panel:!this.data.panel,issue:''})},
-  fill(e){this.setData({[e.currentTarget.dataset.field]:e.detail.value})},
+  fill(e){
+    const field=e.currentTarget.dataset.field
+    if(field==='address')this.clearProbe()
+    this.setData({[field]:e.detail.value})
+  },
+  clearProbe(){
+    this.check=null
+    this.setData({checking:false,diagnosis:''})
+  },
+  probe(){
+    if(this.data.checking||this.room)return
+    const socket=endpoint(this.data.address)
+    if(!socket)return this.setData({diagnosis:'请输入电脑网页显示的局域网地址'})
+    const url=socket.split('/socket.io/')[0].replace(/^ws/,'http')+'/health'
+    const check=this.check={}
+    this.setData({checking:true,diagnosis:'',issue:''})
+    const done=diagnosis=>{
+      if(this.check!==check)return
+      this.check=null
+      this.setData({checking:false,diagnosis})
+    }
+    const fail=e=>done('微信请求失败 · '+String(e.errMsg||e.message||'请检查本地网络权限').slice(0,160))
+    try{
+      wx.request({url,method:'GET',timeout:6000,dataType:'text',fail,success:r=>{
+        if(r.statusCode===200&&String(r.data).trim()==='ValorantBoard OK'){
+          done('微信已连通战术板服务，可以尝试加入房间')
+        }else done('HTTP '+r.statusCode+' · 未识别到战术板服务，请核对端口')
+      }})
+    }catch(e){fail(e)}
+  },
   enter(e){
     if(this.room||!this.canvas)return
     const {address,nick,code,password,map}=this.data
@@ -179,6 +208,7 @@ Page({
     }
     this.cancel()
     this.endPreview()
+    this.clearProbe()
     this.local={map,frames:this.frames,step:this.data.step,lengths:this.lengths,items:this.items,history:this.history,flip:this.flipSide}
     this.setData({status:'连接中',issue:''})
     this.room=connect(url,{create,name:nick,code,password,map},(event,r)=>{
@@ -222,7 +252,7 @@ Page({
   },
   pickStep(e){this.selectStep(Number(e.detail.value));this.broadcast()},
   leaveRoom(){this.exitRoom('')},
-  onUnload(){clearInterval(this.pulse);this.play=null;this.release();if(this.room)this.room.leave()},
+  onUnload(){this.check=null;clearInterval(this.pulse);this.play=null;this.release();if(this.room)this.room.leave()},
   exitRoom(issue){
     this.resetPeers()
     this.cancel()

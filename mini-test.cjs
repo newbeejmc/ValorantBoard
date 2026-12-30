@@ -106,6 +106,15 @@ async function crossDevice(browser,page,url){
       return {abort:()=>ctrl.abort()}
     }
     board.setData({address:location.origin+'/health',password:'test-lan'})
+    board.probe()
+  })
+  await page.waitForFunction(()=>board.data.diagnosis.includes('微信已连通'))
+  await page.evaluate(()=>{
+    const request=wx.request
+    wx.request=o=>o.fail({errMsg:'request:fail url not in domain list'})
+    board.probe()
+    if(!board.data.diagnosis.includes('domain list')||board.data.checking)throw Error('probe failure')
+    wx.request=request
     board.enter({currentTarget:{dataset:{action:'join'}}})
   })
   await page.waitForFunction(()=>board.data.ready&&board.data.transport==='HTTP 长轮询'&&board.base)
@@ -116,7 +125,7 @@ async function crossDevice(browser,page,url){
   await page.waitForFunction(()=>board.items.length===2&&!board.busy)
   await page.evaluate(()=>board.leaveRoom())
   await web.waitForFunction(()=>document.getElementById('members').children.length===1)
-  console.log('PASS WebSocket unavailable, HTTP polling join, bidirectional edits and leave')
+  console.log('PASS in-app health check, error reporting, WebSocket unavailable, HTTP polling join, bidirectional edits and leave')
   assert.deepEqual(errors,[])
   console.log('PASS LAN web + mini Page: password, bidirectional edits, personal undo, skills, steps, reconnect, viewer, reset and draft restore')
 }

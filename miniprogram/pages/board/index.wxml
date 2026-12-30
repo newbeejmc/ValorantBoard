@@ -15,10 +15,12 @@
     <text wx:if="{{!status}}" class="muted">单人草稿</text>
   </view>
   <view wx:if="{{panel}}" class="room">
-    <view class="row"><text>{{remote?'多人协作':'局域网协作'}}</text><text class="accent" bindtap="toggleRoom">收起</text></view>
+    <view class="row"><text>{{remote?'多人协作':'局域网协作'}} · 诊断版 02</text><text class="accent" bindtap="toggleRoom">收起</text></view>
     <block wx:if="{{!status}}">
       <view class="muted">{{remote?'使用预设域名，或输入局域网电脑地址':'连接同一 Wi-Fi，输入电脑网页显示的地址'}}</view>
       <input value="{{address}}" data-field="address" bindinput="fill" placeholder="电脑 IP 或 IP:端口" maxlength="253"/>
+      <view class="row"><text class="muted">从当前微信检测</text><text class="accent" bindtap="probe">{{checking?'检测中…':'检测连接'}}</text></view>
+      <view wx:if="{{diagnosis}}" class="muted">{{diagnosis}}</view>
       <input value="{{nick}}" data-field="nick" bindinput="fill" placeholder="你的昵称" maxlength="16"/>
       <input value="{{code}}" data-field="code" bindinput="fill" placeholder="六位房号（新建留空）" type="number" maxlength="6"/>
       <input value="{{password}}" data-field="password" bindinput="fill" password="{{true}}" placeholder="{{remote && address===remote?'房间密码（至少 8 位）':'房间密码（建议设置）'}}" maxlength="64"/>
