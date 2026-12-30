@@ -1,6 +1,9 @@
 const {connect,endpoint}=require('../../shared/socket.js')
 const roles={host:'房主',editor:'编辑',viewer:'观察'}
 const toast=title=>wx.showToast({title,icon:'none'})
+function decodeURIComponentSafe(value){
+  try{return decodeURIComponent(value)}catch{return ''}
+}
 let sequence=0
 const {maps,catalog,geography,S,specs,specialSkills,rotatePoint,reflectPath,setBounds,snapPoint,legalPoint,sightDistance,framePlan,sampleFrames}=require('../../shared/core.js')
 const teams=['#ff8569','#58ddbb']
@@ -26,6 +29,77 @@ Page({
     steps:Array.from({length:10},(_,i)=>'第 '+(i+1)+' 步'),map:0,names:maps.map(m=>m[0]),team:0,agents,...info(0),slot:'',mode:'英雄',
     tools:['英雄','移动','画笔','删除'],bounceMax:0,bounces:0,canUndo:false,count:0,
     loading:'正在载入地图',hint:'单指放置 · 双指缩放平移'},
+  onLoad(q){
+    if(q&&q.address&&endpoint(decodeURIComponentSafe(q.address))&&/^\d{6}$/.test(q.code)){
+      this.setData({address:decodeURIComponentSafe(q.address),code:q.code,panel:true})
+    }
+  },
+  onShareAppMessage(){
+    const path='/pages/board/index'
+    if(!this.data.ready)return {title:'无畏契约战术板',path}
+    return {title:'加入战术房间 '+this.data.code,path:path+'?address='+encodeURIComponent(this.data.address.trim())+'&code='+this.data.code}
+  },
+  manage(e){
+    if(!this.data.ready||this.data.role!=='host')return
+    const {id}=e.currentTarget.dataset,room=this.room
+    const member=this.data.members.find(m=>m.id===id)
+    if(!member||id===this.me)return
+    const actions=member.role==='viewer'?['editor']:['viewer']
+    if(member.online)actions.push('host')
+    actions.push('kick')
+    const names={editor:'允许编辑',viewer:'设为观察',host:'转让房主',kick:'移出房间'}
+    wx.showActionSheet({itemList:actions.map(k=>names[k]),success:res=>{
+      const action=actions[res.tapIndex]
+      const send=()=>{if(room===this.room&&this.data.ready)room.emit('manage',{action,id})}
+      if(action==='host'||action==='kick')wx.showModal({title:names[action],content:'确认对 '+member.name+' 执行此操作？',success:r=>{if(r.confirm)send()}})
+      else send()
+    }})
+  },
+  closeRoom(){
+    const room=this.room
+    wx.showModal({title:'关闭房间',content:'所有成员将退出，房间战术会被删除。',success:r=>{
+      if(r.confirm&&room===this.room&&this.data.role==='host')room.emit('manage',{action:'close'})
+    }})
+  },
+  resetPeers(){
+    clearInterval(this.pulse)
+    this.peers=new Map();this.pingPending=false;this.showing=false;this.setData({latency:''})
+  },
+  monitor(){
+    this.resetPeers()
+    const ping=()=>{
+      if(!this.data.ready)return
+      const start=Date.now()
+      if(this.pingPending)return
+      this.pingPending=true
+      this.room.emit('rtt',null,()=>{this.pingPending=false;this.setData({latency:(Date.now()-start)+' ms'})})
+    }
+    ping()
+    let ticks=0
+    this.pulse=setInterval(()=>{
+      if(++ticks%10===0)ping()
+      for(const [id,v] of this.peers)if(Date.now()-v.time>2000){this.peers.delete(id);this.schedule()}
+    },500)
+  },
+  previewAt(p){
+    if(!this.data.ready||this.lastSent&&Date.now()-this.lastSent<50)return
+    this.lastSent=Date.now();this.showing=true
+    const obj=this.temp.obj
+    this.room.emit('presence',{step:this.data.step,map:this.data.map,p,obj:obj.p.length<1500?obj:null})
+  },
+  paintPeers(c){
+    if(!this.data.ready||this.play||!this.peers)return
+    for(const data of this.peers.values()){
+      if(data.step!==this.data.step||data.map!==this.data.map)continue
+      if(data.obj)this.paint(c,data.obj)
+      const [x,y]=rotatePoint(data.p,this.turn())
+      c.save();c.translate(x,y);c.scale(1/this.view.k,1/this.view.k)
+      c.fillStyle='#73f5d0';c.fillRect(-7,-7,14,14)
+      c.font='bold 32px sans-serif';c.lineWidth=6;c.strokeStyle='#111'
+      c.strokeText(data.name,0,-31,250);c.fillText(data.name,0,-31,250)
+      c.restore()
+    }
+  },
   copyStep(){
     const i=this.data.step
     if(!this.writable()||i===9||!this.items.length)return
@@ -110,13 +184,18 @@ Page({
     this.room=connect(url,{create,name:nick,code,password,map},(event,r)=>{
       if(event==='closed')return this.exitRoom(r)
       if(event==='retry'){
-        this.cancel();this.busy=false
+        this.resetPeers();this.cancel();this.busy=false
         return this.setData({status:'重连中',ready:false})
       }
       if(event==='joined'){
         this.me=r.id
         this.setData({panel:false,password:'',ready:true,code:r.code,status:'已连接'})
-        this.roster(r.members);this.restore(r.state)
+        this.monitor();this.roster(r.members);this.restore(r.state)
+      }
+      if(event==='presence'){
+        if(r.p)this.peers.set(r.id,{...r,time:Date.now()})
+        else this.peers.delete(r.id)
+        this.schedule()
       }
       if(event==='members')this.roster(r)
       if(event==='reset')this.restore(r)
@@ -128,7 +207,7 @@ Page({
     const self=list.find(m=>m.id===this.me)
     if(!self)return
     if(self.role==='viewer')this.cancel()
-    this.setData({role:self.role,roleName:roles[self.role],people:list.filter(m=>m.online).map(m=>m.name).join('、'),
+    this.setData({members:list.map(m=>({...m,self:m.id===this.me,label:roles[m.role]})),role:self.role,roleName:roles[self.role],people:list.filter(m=>m.online).map(m=>m.name).join('、'),
       online:list.filter(m=>m.online).length})
   },
   restore(state){
@@ -142,8 +221,9 @@ Page({
   },
   pickStep(e){this.selectStep(Number(e.detail.value));this.broadcast()},
   leaveRoom(){this.exitRoom('')},
-  onUnload(){this.play=null;this.release();if(this.room)this.room.leave()},
+  onUnload(){clearInterval(this.pulse);this.play=null;this.release();if(this.room)this.room.leave()},
   exitRoom(issue){
+    this.resetPeers()
     this.cancel()
     if(this.room)this.room.leave()
     this.room=null;this.frames=null;this.busy=false
@@ -154,6 +234,8 @@ Page({
   },
   writable(){return !this.play&&(!this.room||this.data.ready&&!this.busy&&this.data.role!=='viewer')},
   release(){
+    if(this.showing&&this.room)this.room.emit('presence',null)
+    this.showing=false;this.lastSent=0
     clearInterval(this.renew)
     if(this.renew&&this.room)this.room.emit('release',null)
     this.renew=null
@@ -389,6 +471,7 @@ Page({
       }
     }else if(['站位','爆能器','警告'].includes(o.t)||(spec&&spec.r))o.p=[p]
     else o.p[1]=p
+    this.previewAt(p)
     this.schedule()
   },
   schedule(){
@@ -466,6 +549,7 @@ Page({
     if(this.data.sight)this.drawSight(c,list)
     for(const o of list)if(o.t!=='站位')this.paint(c,o)
     for(const o of list)if(o.t==='站位')this.paint(c,o)
+    this.paintPeers(c)
     c.restore()
   },
   paint(c,o){

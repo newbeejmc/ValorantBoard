@@ -11,7 +11,7 @@
   </view>
   <view class="network row">
     <view class="accent" bindtap="toggleRoom">{{status ? status+' · '+code : '局域网协作'}}  ›</view>
-    <text wx:if="{{ready}}">{{roleName}} · {{online}} 人</text>
+    <text wx:if="{{ready}}">{{roleName}} · {{online}} 人 {{latency}}</text>
     <text wx:if="{{!status}}" class="muted">单人草稿</text>
   </view>
   <view wx:if="{{panel}}" class="room">
@@ -27,7 +27,14 @@
     </block>
     <block wx:else>
       <view>{{address}} · {{status}} {{code}}</view>
-      <view wx:if="{{ready}}">在线 · {{people}}</view>
+      <block wx:if="{{ready}}">
+        <view class="row" wx:for="{{members}}" wx:key="id">
+          <text>{{item.name}} · {{item.online?item.label:'离线'}}</text>
+          <text class="accent" wx:if="{{role==='host'&&!item.self}}" data-id="{{item.id}}" bindtap="manage">管理</text>
+        </view>
+        <button class="share" open-type="share" size="mini">邀请微信好友</button>
+        <view class="accent" wx:if="{{role==='host'}}" bindtap="closeRoom">关闭房间</view>
+      </block>
       <view class="tool active" bindtap="leaveRoom">退出并返回单人草稿</view>
     </block>
   </view>

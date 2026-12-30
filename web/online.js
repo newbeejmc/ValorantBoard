@@ -13,7 +13,7 @@
   $('editor').querySelector('aside').insertAdjacentHTML('afterbegin',`
     <div id="roomBox" hidden>
       <div class="row"><b id="roomTitle"></b><button id="invite">复制邀请</button></div>
-      <small id="net" role="status"></small>
+      <small id="net" role="status"></small> <small id="rtt"></small>
       <details open><summary id="people"></summary><div id="members"></div></details>
       <div class="row"><button id="leaveRoom">退出房间</button><button id="endRoom">关闭房间</button></div>
     </div>`)
@@ -25,6 +25,13 @@
     $('roomForm').querySelector('b').textContent='局域网协作'
   }
   const socket=io({autoConnect:false,transports:['websocket']})
+  setInterval(()=>{
+    if(!session||!ready)return
+    const start=performance.now()
+    socket.timeout(4000).emit('rtt',null,err=>{
+      $('rtt').textContent=err?'':Math.round(performance.now()-start)+' ms'
+    })
+  },5000)
   const roles={host:'房主',editor:'编辑',viewer:'观察'}
   let session=null,role='',pending=null
   $('roomCode').value=new URLSearchParams(location.search).get('room')||''
@@ -263,7 +270,7 @@
   })
   socket.on('members',showMembers)
   socket.on('closed',leave)
-  socket.on('disconnect',()=>{ready=false;if(session&&drag)cancel();if(session)$('net').textContent='连接中断，正在重连…'})
+  socket.on('disconnect',()=>{$('rtt').textContent='';ready=false;if(session&&drag)cancel();if(session)$('net').textContent='连接中断，正在重连…'})
   socket.on('connect_error',()=>{$('joinStatus').textContent='房间服务不可用，正在重试…'})
   $('createRoom').onclick=()=>enter(true)
   $('joinRoom').onclick=()=>enter(false)

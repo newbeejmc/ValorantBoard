@@ -193,6 +193,7 @@ io.on('connection',socket=>{
     ack({code:r.code,id:me.id,token:me.token,state:state(r),members:members(r)})
     roster(r)
   })
+  socket.on('rtt',(_,ack)=>{if(room&&typeof ack==='function')ack(true)})
   let lastMove=0
   socket.on('presence',data=>{
     if(!room||!me)return
