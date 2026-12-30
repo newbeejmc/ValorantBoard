@@ -211,7 +211,7 @@ function reflectPath(mask,start,target,count,cap=Infinity){
     const step=Math.min(1,left),u=x+step*dx,v=y+step*dy
     if(!inside(u,v))break
     if(blocked(u,v)){
-      if(!count||Math.hypot(x-path.at(-1)[0],y-path.at(-1)[1])<1)break
+      if(!count||Math.hypot(x-path[path.length-1][0],y-path[path.length-1][1])<1)break
       // Centre on the free side so a one-pixel wall has a nonzero normal.
       const [nx,ny]=wallNormal(mask,x,y,dx,dy),dot=dx*nx+dy*ny
       dx-=2*dot*nx;dy-=2*dot*ny
@@ -220,7 +220,7 @@ function reflectPath(mask,start,target,count,cap=Infinity){
       x=u;y=v;left-=step
     }
   }
-  if(Math.hypot(x-path.at(-1)[0],y-path.at(-1)[1])>1e-6)path.push([x,y])
+  if(Math.hypot(x-path[path.length-1][0],y-path[path.length-1][1])>1e-6)path.push([x,y])
   return path
 }
 

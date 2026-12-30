@@ -9,6 +9,16 @@ async function main(){
   const url=line.toString().trim().split(' ')[1]
   browser=await chromium.launch({channel:process.env.BROWSER||'chrome',headless:true})
   const errors=[]
+  // Validate the moved standalone file with the network fully disabled.
+  const offline=await browser.newPage()
+  offline.on('pageerror',e=>errors.push(e.message))
+  await offline.context().setOffline(true)
+  await offline.goto(require('node:url').pathToFileURL(require('node:path').resolve('ValorantBoard.html')).href)
+  await offline.click('#start',{timeout:6000})
+  await offline.waitForFunction(()=>document.querySelectorAll('#agents button').length===30,null,{timeout:6000})
+  assert.equal(await offline.locator('#roomForm').count(),0)
+  await offline.close()
+  console.log('PASS standalone web/ValorantBoard.html loaded offline')
   const open=async name=>{
     const page=await browser.newPage({viewport:{width:1440,height:960}})
     page.setDefaultTimeout(6000)

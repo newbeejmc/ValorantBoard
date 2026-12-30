@@ -9,6 +9,15 @@ const config=JSON.parse(fs.readFileSync('project.config.json','utf8'))
 assert.equal(config.miniprogramRoot,'miniprogram/')
 assert.equal(config.compileType,'miniprogram')
 const entry=JSON.parse(read('app.json')).pages[0]
+// Compile on Windows when the installed WeChat SDK exposes its local compilers.
+const sdk=process.env.WECHAT_WCC_DIR||path.join(process.env['ProgramFiles(x86)']||'','Tencent','微信web开发者工具','resources','app.asar.unpacked','node_modules','wcc-exec')
+if(fs.existsSync(path.join(sdk,'wcc.exe'))){
+  const {execFileSync}=require('node:child_process')
+  const compile=(exe,args)=>execFileSync(path.join(sdk,exe),args,{cwd:root,encoding:'utf8',windowsHide:true})
+  assert.match(compile('wcc.exe',['-d','./'+entry+'.wxml']),/\$gwx/)
+  assert.match(compile('wcsc.exe',['./app.wxss']),/radar/)
+  console.log('PASS WeChat WCC and WCSC compilation')
+}else console.log('SKIP WeChat compilers (set WECHAT_WCC_DIR)')
 const code=read(entry+'.js')
 JSON.parse(read(entry+'.json'))
 const wxml=read(entry+'.wxml')
