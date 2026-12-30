@@ -9,6 +9,8 @@
     "setup": "node setup.cjs",
     "start": "cd web && node server.ts",
     "start:lan": "cd web && node server.ts --lan",
+    "start:proxy": "node web/server.ts --proxy",
+    "test:proxy": "node proxy-test.cjs",
     "test:lan": "node mini-test.cjs --lan && cd web && node browser-test.cjs --lan",
     "test": "cd web && node setup.cjs && node test.cjs && node room-test.cjs && node recovery-test.cjs",
     "test:load": "cd web && node load-test.cjs",

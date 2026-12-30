@@ -17,7 +17,12 @@ const rooms=new Map<string,Room>()
 const id=()=>randomBytes(20).toString('hex')
 const hash=(password:string,code:string)=>password?scryptSync(password,code,32).toString('hex'):''
 const lan=process.argv.includes('--lan')
-const port=Number(process.env.PORT??(lan?4174:4173))
+const proxy=process.argv.includes('--proxy')
+const domain=proxy?(process.env.BOARD_PUBLIC_HOST||''):''
+if(proxy&&(lan||!/^([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(domain))){
+  throw Error('代理模式需要 BOARD_PUBLIC_HOST 域名，且不能与 --lan 同时启用')
+}
+const port=Number(process.env.PORT??(lan?4174:proxy?4175:4173))
 const ipv4=(ip:string)=>ip.split('.').reduce((n,x)=>(n<<8)|Number(x),0)
 const adapter=lan?Object.entries(networkInterfaces())
   .sort(([a],[b])=>Number(/wlan|wi-fi|无线/i.test(b))-Number(/wlan|wi-fi|无线/i.test(a)))
@@ -108,7 +113,7 @@ const makeServer=()=>createServer((req,res)=>{
   const name=path==='/'?'/index.html':path
   let data=site.get(name)
   if(!data||req.method!=='GET'){res.writeHead(404);return res.end()}
-  if(name==='/index.html')data=data.replace("connect-src 'none'","connect-src 'self' ws://"+req.socket.localAddress+":"+address().port+" ws://localhost:"+address().port)
+  if(name==='/index.html')data=data.replace("connect-src 'none'",proxy?"connect-src 'self' wss://"+domain:"connect-src 'self' ws://"+req.socket.localAddress+":"+address().port+" ws://localhost:"+address().port)
     .replace('</title>','</title>'+(lan?'<meta name="lan-address" content="'+host+':'+address().port+'">':''))
     .replace('</html>','<link rel="stylesheet" href="online.css"><script src="/socket.io/socket.io.js"></script><script src="online.js"></script></html>')
   const mime=name.endsWith('.css')?'text/css':name.endsWith('.js')?'text/javascript':'text/html'
@@ -119,6 +124,7 @@ const http=makeServer()
 function address(){return http.address() as {port:number}}
 const io=new Server(http,{maxHttpBufferSize:1000000,allowRequest(req,done){
   const origin=req.headers.origin
+  if(proxy)return done(null,!origin||origin==='https://'+domain||origin==='https://servicewechat.com')
   const local=origin==='http://'+req.socket.localAddress+':'+address().port
   const client=req.socket.localAddress===host&&lan?origin==='https://servicewechat.com':origin==='http://localhost:'+address().port
   done(null,allowed(req.socket.remoteAddress)&&(!origin||local||client))
@@ -127,7 +133,7 @@ const members=(r:Room)=>Array.from(r.members.values(),m=>({id:m.id,name:m.name,r
 function roster(r:Room){persist(r);io.to(r.code).emit('members',members(r))}
 function state(r:Room){return {map:r.map,frames:r.frames,lengths:r.lengths,revision:r.revision}}
 // Only committed edits are persisted. Pointers, transient locks and previews stay in memory.
-const db=new DatabaseSync(process.env.BOARD_DB||fileURLToPath(new URL(lan?'../rooms.sqlite-lan':'../rooms.sqlite',import.meta.url)))
+const db=new DatabaseSync(process.env.BOARD_DB||fileURLToPath(new URL(lan?'../rooms.sqlite-lan':proxy?'../rooms.sqlite-proxy':'../rooms.sqlite',import.meta.url)))
 db.exec('CREATE TABLE IF NOT EXISTS rooms (code TEXT PRIMARY KEY, saved INTEGER, body TEXT)')
 const write=db.prepare('INSERT OR REPLACE INTO rooms VALUES(?,?,?)')
 const drop=db.prepare('DELETE FROM rooms WHERE code=?')
@@ -155,13 +161,16 @@ function closeRoom(r:Room){
 }
 io.on('connection',socket=>{
   let room:Room|undefined,me:Member|undefined
+  let attempts=0
   socket.on('enter',(data,ack)=>{
     if(typeof ack!=='function'||room)return
     const fail=(error:string)=>ack({error})
+    if(proxy&&++attempts>5)return fail('请重新连接后再试')
     const name=String(data?.name??'').trim().slice(0,16)
     if(!name)return fail('请输入昵称')
     const password=String(data.password??'').slice(0,64)
     let r:Room|undefined,member:Member|undefined
+    if(proxy&&data.create&&password.trim().length<8)return fail('互联网房间密码至少 8 位')
     if(data.create){
       if(rooms.size>=100)return fail('房间数量已达上限')
       let code:string

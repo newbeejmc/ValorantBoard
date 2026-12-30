@@ -138,7 +138,7 @@ async function main(){
         })
       }
     },assets)
-    for(const source of [read('shared/core.js'),"window.core=module.exports;window.module={exports:{}}",read('shared/socket.js'),"window.require=p=>p.includes('socket')?module.exports:window.core",code])await page.addScriptTag({content:'(function(){'+source+'\n})()'})
+    for(const source of [read('shared/core.js'),"window.core=module.exports;window.module={exports:{}}",read('shared/remote.js'),"window.remoteHost=module.exports;window.module={exports:{}};window.require=()=>window.remoteHost",read('shared/socket.js'),"window.require=p=>p.includes('socket')?module.exports:window.core",code])await page.addScriptTag({content:'(function(){'+source+'\n})()'})
     await page.evaluate(handlers=>{
       for(const name of handlers)if(typeof board[name]!=='function')throw Error(name)
       board.onReady()

@@ -1,5 +1,7 @@
 // Engine.IO v4 + Socket.IO default namespace. Only WebSocket JSON events and acknowledgements.
+const remote=require('./remote.js')
 function endpoint(input){
+  if(remote&&input.trim()===remote)return 'wss://'+remote+'/socket.io/?EIO=4&transport=websocket'
   const [host,port='4174',extra]=input.trim().split(':')
   const ip=host.split('.')
   if(extra!==undefined||ip.length!==4||!ip.every(n=>/^(0|[1-9]\d{0,2})$/.test(n)&&+n<256)||
@@ -75,4 +77,4 @@ function connect(url,credentials,notify){
   open()
   return api
 }
-module.exports={endpoint,connect}
+module.exports={endpoint,connect,remote}

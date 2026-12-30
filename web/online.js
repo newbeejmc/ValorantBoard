@@ -24,6 +24,7 @@
     $('roomBox').prepend(hint)
     $('roomForm').querySelector('b').textContent='局域网协作'
   }
+  if(location.protocol==='https:')$('password').placeholder='房间密码（至少 8 位）'
   const socket=io({autoConnect:false,transports:['websocket']})
   setInterval(()=>{
     if(!session||!ready)return

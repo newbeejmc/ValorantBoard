@@ -1,4 +1,4 @@
-const {connect,endpoint}=require('../../shared/socket.js')
+const {connect,endpoint,remote}=require('../../shared/socket.js')
 const roles={host:'房主',editor:'编辑',viewer:'观察'}
 const toast=title=>wx.showToast({title,icon:'none'})
 function decodeURIComponentSafe(value){
@@ -25,7 +25,7 @@ function ring(c,x,y,r,alpha){
 }
 Page({
   data:{duration:1.5,durations:[.5,1,1.5,2,3,4,5,8,10,15,30],preview:false,playing:false,zoom:100,sight:false,extras:['朝向','测距','爆能器','警告'],sizeIndex:1,
-    sizes:Array.from({length:15},(_,i)=>(40+i*10)+'%'),panel:false,ready:false,status:'',address:'',nick:'',password:'',issue:'',code:'',step:0,
+    sizes:Array.from({length:15},(_,i)=>(40+i*10)+'%'),panel:false,ready:false,status:'',remote,address:remote,nick:'',password:'',issue:'',code:'',step:0,
     steps:Array.from({length:10},(_,i)=>'第 '+(i+1)+' 步'),map:0,names:maps.map(m=>m[0]),team:0,agents,...info(0),slot:'',mode:'英雄',
     tools:['英雄','移动','画笔','删除'],bounceMax:0,bounces:0,canUndo:false,count:0,
     loading:'正在载入地图',hint:'单指放置 · 双指缩放平移'},
@@ -175,7 +175,7 @@ Page({
     const {address,nick,code,password,map}=this.data
     const url=endpoint(address),create=e.currentTarget.dataset.action==='create'
     if(!url||!nick.trim()||!create&&!/^\d{6}$/.test(code)){
-      return this.setData({issue:'请输入电脑内网 IP、昵称，加入时需填六位房号'})
+      return this.setData({issue:'请检查连接地址、昵称及六位房号'})
     }
     this.cancel()
     this.endPreview()
