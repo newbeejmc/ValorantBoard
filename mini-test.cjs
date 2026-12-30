@@ -97,6 +97,26 @@ async function crossDevice(browser,page,url){
   await page.evaluate(()=>board.leaveRoom())
   await page.waitForFunction(()=>board.base&&board.items.length===1&&!board.room)
   await web.waitForFunction(()=>document.getElementById('members').children.length===1)
+  await page.evaluate(()=>{
+    wx.connectSocket=o=>{o.fail({errMsg:'WebSocket unavailable'})}
+    wx.request=o=>{
+      const ctrl=new AbortController()
+      fetch(o.url,{method:o.method,headers:o.header,body:o.data,signal:ctrl.signal})
+        .then(async r=>o.success({data:await r.text(),statusCode:r.status})).catch(o.fail)
+      return {abort:()=>ctrl.abort()}
+    }
+    board.setData({address:location.origin+'/health',password:'test-lan'})
+    board.enter({currentTarget:{dataset:{action:'join'}}})
+  })
+  await page.waitForFunction(()=>board.data.ready&&board.data.transport==='HTTP 长轮询'&&board.base)
+  await page.evaluate(()=>place())
+  await web.waitForFunction(()=>frames[0].some(o=>o.t==='站位'))
+  await web.click('#warnMark')
+  await web.mouse.click(rect.x+rect.width*.4,rect.y+rect.height*.5)
+  await page.waitForFunction(()=>board.items.length===2&&!board.busy)
+  await page.evaluate(()=>board.leaveRoom())
+  await web.waitForFunction(()=>document.getElementById('members').children.length===1)
+  console.log('PASS WebSocket unavailable, HTTP polling join, bidirectional edits and leave')
   assert.deepEqual(errors,[])
   console.log('PASS LAN web + mini Page: password, bidirectional edits, personal undo, skills, steps, reconnect, viewer, reset and draft restore')
 }

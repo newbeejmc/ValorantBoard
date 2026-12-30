@@ -28,6 +28,7 @@
     <block wx:else>
       <view>{{address}} · {{status}} {{code}}</view>
       <block wx:if="{{ready}}">
+        <view class="muted">连接方式 · {{transport}}</view>
         <view class="row" wx:for="{{members}}" wx:key="id">
           <text>{{item.name}} · {{item.online?item.label:'离线'}}</text>
           <text class="accent" wx:if="{{role==='host'&&!item.self}}" data-id="{{item.id}}" bindtap="manage">管理</text>

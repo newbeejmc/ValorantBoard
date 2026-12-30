@@ -182,6 +182,7 @@ Page({
     this.local={map,frames:this.frames,step:this.data.step,lengths:this.lengths,items:this.items,history:this.history,flip:this.flipSide}
     this.setData({status:'连接中',issue:''})
     this.room=connect(url,{create,name:nick,code,password,map},(event,r)=>{
+      if(event==='transport')return this.setData({status:r})
       if(event==='closed')return this.exitRoom(r)
       if(event==='retry'){
         this.resetPeers();this.cancel();this.busy=false
@@ -189,7 +190,7 @@ Page({
       }
       if(event==='joined'){
         this.me=r.id
-        this.setData({panel:false,password:'',ready:true,code:r.code,status:'已连接'})
+        this.setData({panel:false,password:'',ready:true,code:r.code,status:'已连接',transport:r.transport})
         this.monitor();this.roster(r.members);this.restore(r.state)
       }
       if(event==='presence'){
