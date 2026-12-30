@@ -1,20 +1,5 @@
 'use strict'
 const $ = id => document.getElementById(id)
-const maps = [
- ['源工重镇','Bind','2c9d57ec-4431-9c5e-2939-8f9ef6dd5cba'],
- ['隐世修所','Haven','2bee0dc9-4ffe-519b-1cbd-7fbe763a6047'],
- ['霓虹町','Split','d960549e-485c-e861-8d71-aa9d1aed12a2'],
- ['亚海悬城','Ascent','7eaecc1b-4337-bbf6-6ab9-04b8f06b3319'],
- ['森寒冬港','Icebox','e2ad5c54-4114-a870-9641-8ea21279579a'],
- ['微风岛屿','Breeze','2fb9a4fd-47b8-4e7d-a969-74b4046ebd53'],
- ['裂变峡谷','Fracture','b529448b-4d60-346e-e89e-00a4c527a405'],
- ['深海明珠','Pearl','fd267378-4d1d-484f-ff52-77821ed10dc2'],
- ['莲华古城','Lotus','2fe4ed3a-450a-948b-6d6b-e89a78e680a9'],
- ['日落之城','Sunset','92584fbe-486a-b1b2-9faa-39b0f486b498'],
- ['幽邃地窟','Abyss','224b0a95-48b9-f703-1bd8-67aca101a61f'],
- ['晶蚀之地','Corrode','1c18ab1f-420d-0d8b-71d0-77ad3c439115'],
- ['顶峰亭阁','Summit','756da597-416b-c0f2-f47b-afbdf28670bc']
-]
 const mapFile=i=>art.maps[maps[i][1].toLowerCase()]
 const tools = ['移动','站位','路线','画笔','烟雾','范围','文字','测距','安包','橡皮']
 const empty = () => Array.from({length:10},()=>[])
@@ -22,7 +7,7 @@ let collaboration=null
 let map=0, side=0, step=0, team=0, mode='移动', hero='', frames=empty()
 let past=[], future=[], drag=null, raf=0, timer, scale=1, pan=[0,0], custom='', img, dirty=false
 const colors=['#ff8569','#58ddbb'], portraits=new Map()
-const S=1440, live=$('live'), dialog=document.querySelector('dialog')
+const live=$('live'), dialog=document.querySelector('dialog')
 for(const id of ['base','ink','live','selection']) $(id).width=$(id).height=S
 const ctx=id=>$(id).getContext('2d')
 const statusText=s=>$('status').textContent=s
@@ -42,14 +27,6 @@ function pair(a,b,i) {
 }
 const geo=()=>geography[maps[map][1]]
 const turn=()=> (custom?0:geo().turn)+side*2
-function rotatePoint([x,y],n){
-  switch((n+4)%4){
-    case 1:return [S-y,x]
-    case 2:return [S-x,S-y]
-    case 3:return [y,S-x]
-    default:return [x,y]
-  }
-}
 function callouts(c,n){
   if(custom||$('labels').selectedIndex===2)return
   c.save()

@@ -1,3 +1,5 @@
+import { createRequire } from 'node:module'
+import { fileURLToPath } from 'node:url'
 import { DatabaseSync } from 'node:sqlite'
 import { createServer } from 'node:http'
 import { readFileSync } from 'node:fs'
@@ -15,7 +17,7 @@ const id=()=>randomBytes(20).toString('hex')
 const hash=(password:string,code:string)=>password?scryptSync(password,code,32).toString('hex'):''
 const port=Number(process.env.PORT??4173)
 const site=new Map<string,string>()
-for(const path of ['index.html','board.css','art.js','catalog.js','bounds.js','tactics.js','editor.js','board.js','benchmark.js','online.js','online.css']){
+for(const path of ['index.html','board.css','art.js','bounds.js','tactics.js','editor.js','board.js','benchmark.js','online.js','online.css']){
   site.set('/'+path,readFileSync(new URL(path,import.meta.url),'utf8'))
 }
 type Change={id:string,before:any,after:any}
@@ -23,7 +25,9 @@ type Patch={step:number,map:number,changes:Change[],duration?:number,previous?:n
 const validStep=(n:number)=>Number.isInteger(n)&&n>=0&&n<10
 const same=(a:unknown,b:unknown)=>JSON.stringify(a)===JSON.stringify(b)
 const validPoint=(p:any)=>Array.isArray(p)&&p.length===2&&p.every(n=>Number.isFinite(n)&&Math.abs(n)<100000)
-const catalog=JSON.parse(site.get('/catalog.js')!.split('const catalog = ')[1])
+const shared='../miniprogram/shared/core.js'
+const {catalog}=createRequire(import.meta.url)(shared)
+site.set('/miniprogram/shared/core.js',readFileSync(new URL(shared,import.meta.url),'utf8'))
 const types=new Set(['站位','路线','画笔','烟雾','范围','文字','测距','安包','爆能器','警告','技能'])
 function validObject(o:any){
   if(!o||!types.has(o.t)||typeof o.hero!=='string'||o.hero.length>80||!/^#[0-9a-f]{6}$/i.test(o.color))return false
@@ -102,7 +106,7 @@ const members=(r:Room)=>Array.from(r.members.values(),m=>({id:m.id,name:m.name,r
 function roster(r:Room){persist(r);io.to(r.code).emit('members',members(r))}
 function state(r:Room){return {map:r.map,frames:r.frames,lengths:r.lengths,revision:r.revision}}
 // Only committed edits are persisted. Pointers, transient locks and previews stay in memory.
-const db=new DatabaseSync(process.env.BOARD_DB||'rooms.sqlite')
+const db=new DatabaseSync(process.env.BOARD_DB||fileURLToPath(new URL('../rooms.sqlite',import.meta.url)))
 db.exec('CREATE TABLE IF NOT EXISTS rooms (code TEXT PRIMARY KEY, saved INTEGER, body TEXT)')
 const write=db.prepare('INSERT OR REPLACE INTO rooms VALUES(?,?,?)')
 const drop=db.prepare('DELETE FROM rooms WHERE code=?')

@@ -7,6 +7,7 @@ if not exist node_modules\socket.io\package.json (
 )
 node setup.cjs
 if errorlevel 1 goto error
+cd web
 node server.ts
 if errorlevel 1 goto error
 exit /b 0

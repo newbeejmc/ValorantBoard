@@ -6,10 +6,11 @@
     "node": ">=24"
   },
   "scripts": {
-    "start": "node server.ts",
-    "test": "node setup.cjs && node test.cjs && node room-test.cjs && node recovery-test.cjs",
-    "test:load": "node load-test.cjs",
-    "test:browser": "node browser-test.cjs"
+    "setup": "node setup.cjs",
+    "start": "cd web && node server.ts",
+    "test": "cd web && node setup.cjs && node test.cjs && node room-test.cjs && node recovery-test.cjs",
+    "test:load": "cd web && node load-test.cjs",
+    "test:browser": "cd web && node browser-test.cjs"
   },
   "dependencies": {
     "socket.io": "4.8.4"

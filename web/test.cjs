@@ -26,7 +26,7 @@ sandbox.radarPixels=require('./radar.cjs').pixels
 sandbox.fs=fs
 sandbox.performance=performance
 sandbox.console=console
-vm.runInNewContext(['art.js','catalog.js','bounds.js','tactics.js','editor.js','board.js','benchmark.js'].map(file=>fs.readFileSync(file,'utf8')).join('\n')+`
+vm.runInNewContext(['art.js','../miniprogram/shared/core.js','bounds.js','tactics.js','editor.js','board.js','benchmark.js'].map(file=>fs.readFileSync(file,'utf8')).join('\n')+`
 $('sight').checked=true
 $('movement').checked=true
 assert.equal(heroRadius(),12)

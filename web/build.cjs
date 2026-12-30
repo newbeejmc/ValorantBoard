@@ -6,7 +6,7 @@ const read=p=>fs.readFileSync(p,'utf8')
 let html=read('index.html')
   .replace(/content="default-src [^"]+"/, "content=\"default-src 'none'; img-src data: blob:; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'\"")
   .replace('<link rel="stylesheet" href="board.css">',()=>'<style>'+read('board.css')+'</style>')
-  .replace(/<script src="([\w.]+)"><\/script>/g,(_,path)=>'<script>'+read(path)+'</script>')
+  .replace(/<script src="([\w.\/]+)"><\/script>/g,(_,path)=>'<script>'+read(path)+'</script>')
 assert.doesNotMatch(html,/<(?:link|script|img)\b[^>]+(?:src|href)=|https?:\/\//i)
 const scripts=[...html.matchAll(/<script>([\s\S]*?)<\/script>/g)]
 assert.equal(scripts.length,7)
