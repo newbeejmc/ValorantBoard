@@ -2,7 +2,7 @@
 // Decode at build time so the offline board can query the original pixels.
 const {inflateSync}=require('node:zlib')
 const size=1024
-function pixels(png){
+function pixels(png,size=1024){
   if(png.readUInt32BE(16)!==size||png.readUInt32BE(20)!==size||
     png[24]!==8||png[25]!==6||png[28]!==0)throw Error('Unsupported radar format')
   const parts=[]

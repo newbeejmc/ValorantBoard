@@ -26,5 +26,6 @@ async function prepare(){
   }
   console.log('Verified '+Object.keys(hashes).length+' local PNGs')
   require('./build.cjs')
+  require('../prepare-mini.cjs')
 }
 prepare().catch(e=>{console.error(e);process.exitCode=1})

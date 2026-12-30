@@ -1,0 +1,43 @@
+page{background:#101214;color:#faf6f1;font-family:system-ui,sans-serif;font-size:26rpx}
+view{box-sizing:border-box}
+.shell{padding:0 22rpx calc(10rpx + env(safe-area-inset-bottom))}
+.row{display:flex;align-items:center;justify-content:space-between}
+.top{height:92rpx}
+.map{font-weight:700;font-size:32rpx}
+.accent,.chosen,.flip{color:#ff9d79}
+.teams,.tool,.skill,.bounce{background:#22252a;border-radius:14rpx}
+.teams{padding:4rpx}
+.team{padding:10rpx 24rpx;border-radius:11rpx;color:#b6bac0}
+.attack,.active{background:#713d34;color:#ffb59c}
+.defend{background:#214b45;color:#75f4d6}
+.stage{position:relative;height:min(92vw,calc(100vh - 578rpx - env(safe-area-inset-bottom)));min-height:300rpx;background:#171a1e;border:1px solid #2c3138;border-radius:20rpx;overflow:hidden}
+#radar{width:min(92vw,calc(100vh - 578rpx - env(safe-area-inset-bottom)));min-width:300rpx;height:100%;margin:auto}
+.loading{position:absolute;top:45%;width:100%;text-align:center;color:#f4af91}
+.hint{height:62rpx;color:#bbbfc7;font-size:23rpx}
+.counter,.muted{color:#969ca6;font-size:22rpx}
+.tools,.skills{gap:8rpx}
+.tool{flex:1;padding:16rpx 0;text-align:center;font-size:24rpx}
+.dim{opacity:.45}
+.panel{margin-top:20rpx;padding:18rpx;background:#191c20;border-radius:22rpx}
+.caption{font-weight:600;margin-bottom:12rpx}
+.agents{white-space:nowrap;width:100%}
+.agent{display:inline-block;width:103rpx;text-align:center;font-size:22rpx}
+.agent image{width:78rpx;height:78rpx;border-radius:50%;background:#31363c;border:3rpx solid transparent}
+.chosen image{border-color:#ff986c}
+.skills{margin-top:18rpx}
+.skill{flex:1;border:1px solid;padding:10rpx 0;text-align:center;font-size:22rpx}
+.skill text{font-weight:800;font-size:26rpx}
+.lit{background:#34333a}
+.bounce{text-align:center;padding:10rpx;margin-top:10rpx;color:#ffab8a}
+@media (orientation:landscape){
+.shell{padding:0 16px 0 calc(100vh + 10px);height:100vh;overflow:auto}
+.stage{position:fixed;top:0;left:0;width:100vh;height:100vh;min-height:0}
+#radar{width:100%;min-width:0}
+.top,.hint{height:38px}
+.map,.skill text{font-size:15px}
+.team,.tool,.skill{padding:6px}
+.panel{padding:8px;margin-top:6px}
+.agent{width:60px}
+.agent image{width:40px;height:40px}
+.shell,.agent,.tool,.skill,.muted,.counter,.hint{font-size:12px}
+}

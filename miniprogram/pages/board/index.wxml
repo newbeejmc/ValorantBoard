@@ -1,0 +1,36 @@
+<view class="shell">
+  <view class="top row">
+    <picker range="{{names}}" value="{{map}}" bindchange="changeMap">
+      <view class="map">{{names[map]}} <text class="accent">⌄</text></view>
+    </picker>
+    <view class="teams row">
+      <view class="team {{team===0?'attack':''}}" data-i="0" bindtap="chooseTeam">进攻</view>
+      <view class="team {{team===1?'defend':''}}" data-i="1" bindtap="chooseTeam">防守</view>
+    </view>
+    <view class="flip" bindtap="flip">⇅ 翻转</view>
+  </view>
+  <view class="stage">
+    <canvas id="radar" type="2d" disable-scroll="{{true}}" bindtouchstart="start" catchtouchmove="move" bindtouchend="end" bindtouchcancel="cancel"></canvas>
+    <view wx:if="{{loading}}" class="loading">{{loading}}</view>
+  </view>
+  <view class="hint row"><text>{{hint}}</text><text class="counter">{{count}} 枚</text></view>
+  <view class="tools row">
+    <view wx:for="{{tools}}" wx:key="*this" data-tool="{{item}}" class="tool {{mode===item?'active':''}}" bindtap="selectTool">{{item}}</view>
+    <view class="tool {{canUndo?'':'dim'}}" bindtap="undo">撤销</view>
+    <view class="tool" bindtap="clear">清空</view>
+  </view>
+  <view class="panel">
+    <view class="caption row"><text>英雄选择</text><text class="muted">左右滑动 · {{agents.length}} 位</text></view>
+    <scroll-view class="agents" scroll-x="{{true}}" show-scrollbar="{{false}}">
+      <view class="agent {{index===agent?'chosen':''}}" wx:for="{{agents}}" wx:key="name" data-i="{{index}}" bindtap="chooseAgent">
+        <image src="{{item.pic}}" mode="aspectFill"/><view>{{item.name}}</view>
+      </view>
+    </scroll-view>
+    <view class="skills row">
+      <view wx:for="{{skills}}" wx:key="key" class="skill {{slot===item.key?'lit':''}}" data-key="{{item.key}}" bindtap="chooseSkill" style="border-color:{{slot===item.key?color:'#373b41'}}">
+        <text style="color:{{color}}">{{item.key}}</text><view>{{item.name}}</view>
+      </view>
+    </view>
+    <view wx:if="{{bounceMax}}" class="bounce" bindtap="cycle">反弹 {{bounces}} 次 · 点击切换</view>
+  </view>
+</view>

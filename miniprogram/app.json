@@ -1,0 +1,13 @@
+{
+  "pages": [
+    "pages/board/index"
+  ],
+  "window": {
+    "navigationBarTitleText": "无畏契约战术板",
+    "navigationBarBackgroundColor": "#131619",
+    "navigationBarTextStyle": "white",
+    "backgroundColor": "#101214"
+  },
+  "style": "v2",
+  "sitemapLocation": "sitemap.json"
+}

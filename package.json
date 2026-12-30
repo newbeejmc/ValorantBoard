@@ -10,7 +10,8 @@
     "start": "cd web && node server.ts",
     "test": "cd web && node setup.cjs && node test.cjs && node room-test.cjs && node recovery-test.cjs",
     "test:load": "cd web && node load-test.cjs",
-    "test:browser": "cd web && node browser-test.cjs"
+    "test:browser": "cd web && node browser-test.cjs",
+    "test:mini": "node mini-test.cjs"
   },
   "dependencies": {
     "socket.io": "4.8.4"

@@ -1,0 +1,90 @@
+// Run the real Page handlers against Chrome Canvas 2D with a minimal WeChat API adapter.
+const assert=require('node:assert/strict')
+const fs=require('node:fs'),path=require('node:path')
+const {chromium}=require('playwright-core')
+const {maps,catalog}=require('./miniprogram/shared/core.js')
+const root=path.resolve('miniprogram')
+const read=p=>fs.readFileSync(path.join(root,p),'utf8')
+const config=JSON.parse(fs.readFileSync('project.config.json','utf8'))
+assert.equal(config.miniprogramRoot,'miniprogram/')
+assert.equal(config.compileType,'miniprogram')
+const entry=JSON.parse(read('app.json')).pages[0]
+const code=read(entry+'.js')
+JSON.parse(read(entry+'.json'))
+const wxml=read(entry+'.wxml')
+assert.equal(maps.length,13);assert.equal(catalog.length,30)
+const files=fs.readdirSync(root,{recursive:true}).filter(p=>fs.statSync(path.join(root,p)).isFile())
+const size=files.reduce((n,p)=>n+fs.statSync(path.join(root,p)).size,0)
+assert.ok(size<2*1024*1024)
+const assets={}
+for(const p of files.filter(p=>p.endsWith('.png'))){
+  assets['/'+p.replaceAll('\\','/')]='data:image/png;base64,'+fs.readFileSync(path.join(root,p)).toString('base64')
+}
+assert.equal(Object.keys(assets).length,43)
+async function main(){
+  const browser=await chromium.launch({channel:process.env.BROWSER||'chrome'})
+  try{
+    const page=await browser.newPage(),errors=[]
+    page.on('pageerror',e=>errors.push(e.message))
+    await page.setContent('<canvas id="radar"></canvas>')
+    await page.evaluate(images=>{
+      window.module={exports:{}}
+      window.require=()=>module.exports
+      const node=document.querySelector('canvas')
+      node.createImage=()=>{
+        const pic=new Image(),src=Object.getOwnPropertyDescriptor(HTMLImageElement.prototype,'src')
+        Object.defineProperty(pic,'src',{set(url){if(!images[url])throw Error(url);src.set.call(pic,images[url])}})
+        return pic
+      }
+      node.requestAnimationFrame=requestAnimationFrame.bind(window)
+      window.wx={showModal:o=>o.success({confirm:true}),showToast:o=>{throw Error(o.title)}}
+      window.Page=options=>{
+        window.board=options
+        board.setData=d=>Object.assign(board.data,d)
+        board.createSelectorQuery=()=>({
+          select(){return this},fields(){return this},exec(cb){cb([{node,width:360,height:360}])}
+        })
+      }
+    },assets)
+    for(const source of [read('shared/core.js'),code])await page.addScriptTag({content:'(function(){'+source+'\n})()'})
+    await page.evaluate(handlers=>{
+      for(const name of handlers)if(typeof board[name]!=='function')throw Error(name)
+      board.onReady()
+    },Array.from(wxml.matchAll(/(?:bind|catch)\w+="(\w+)"/g),m=>m[1]))
+    for(let i=0;i<13;i++){
+      if(i)await page.evaluate(i=>board.changeMap({detail:{value:i}}),i)
+      await page.waitForFunction(()=>board.base&&!board.data.loading,null,{timeout:4000})
+      await page.evaluate(()=>{
+        const b=board,touch=(x,y)=>({touches:[{x,y}],changedTouches:[{x,y}]})
+        b.start(touch(0,0));b.end(touch(0,0))
+        if(!module.exports.legalPoint(b.items[0].p[0]))throw Error('snap')
+        b.flip();b.undo()
+        if(b.items.length)throw Error('undo')
+      })
+    }
+    await page.evaluate(()=>{
+      const b=board,evt=dataset=>({currentTarget:{dataset}})
+      const touch=(x,y)=>({touches:[{x,y}],changedTouches:[{x,y}]})
+      for(let i=0;i<30;i++){
+        b.chooseAgent(evt({i}))
+        b.start(touch(140,130));b.end(touch(140,130))
+        for(const key of 'CQEX'){
+          b.chooseSkill(evt({key}))
+          if(b.data.bounceMax)b.cycle()
+          b.start(touch(60,60));b.move(touch(130,150));b.end(touch(260,210))
+          const o=b.items.at(-1)
+          if(o.key!==key||o.hero!==b.data.agents[i].name)throw Error('skill '+i+key)
+          b.undo()
+        }
+        b.clear()
+      }
+      b.mode('画笔');b.start(touch(50,50));b.end(touch(90,80))
+      b.mode('删除');b.start(touch(50,50))
+      if(b.items.length)throw Error('erase')
+    })
+    await page.waitForFunction(()=>Object.values(board.icons).filter(o=>o.ready).length===30)
+    assert.deepEqual(errors,[])
+    console.log('PASS mini Page adapter: 13 maps, 30 agents, 120 skills, canvas, flip, snapping, undo, pen, delete;',size,'bytes')
+  }finally{await browser.close()}
+}
+main().catch(e=>{console.error(e);process.exitCode=1})
